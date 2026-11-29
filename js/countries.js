@@ -490,6 +490,7 @@ export class CountryLayer {
   _invalidatePathCache() {
     this.pathCache.clear();
     this._areaCache.clear();
+    if (this._bboxCache) this._bboxCache.clear();
   }
 
   _getOrCreatePath(iso3) {
@@ -781,31 +782,24 @@ export class CountryLayer {
     const blurEnd = this.style.labelMaxZoom;          // 0.6
     
     if (zoom >= blurStart) {
-      // Прогресс размытия от 0 до 1
       const progress = Math.min(1, (zoom - blurStart) / (blurEnd - blurStart));
-      // Плавное затухание (ease out)
       labelOpacity = 1 - progress * progress;
-      // Размытие растет
       labelBlur = progress * 8; // максимум 8px размытия
     }
     
-    ctx.fillStyle = this.style.labelColor;
-    ctx.globalAlpha = labelOpacity;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
     // Параметры масштабирования шрифта по площади (логарифмический)
     const baseSize = this.style.labelFontBaseSize;
     const maxSize = this.style.labelFontMaxSize;
     const minSize = this.style.labelFontMinSize;
     const areaSmall = this.style.labelAreaRefSmall;
     const areaLarge = this.style.labelAreaRefLarge;
-    // лог-шкала: log10(areaSmall) -> baseSize, log10(areaLarge) -> maxSize
     const logSmall = Math.log10(areaSmall);
     const logLarge = Math.log10(areaLarge);
     const logRange = logLarge - logSmall;
-    const sizeRange = maxSize - baseSize;
-    
+    const fontFamily = '"Unbounded", "Georgia", "Times New Roman", serif';
+
+    // 1) Собираем кандидатов на подпись
+    const candidates = [];
     for (const [iso3, label] of this.labels) {
       const country = this.countries.get(iso3);
       if (!country) continue;
@@ -813,11 +807,12 @@ export class CountryLayer {
       const path = this._getOrCreatePath(iso3);
       if (!path) continue;
 
-      // Фильтруем: не рисуем подписи для мелких стран при низком зуме
-      const bbox = this._getPathBBox(path);
+      // Фильтр: слишком маленькие на экране при низком зуме
+      const bbox = this._getCountryBBox(iso3, country);
+      let screenWidth = Infinity, screenHeight = Infinity;
       if (bbox) {
-        const screenWidth = (bbox.maxX - bbox.minX) * zoom;
-        const screenHeight = (bbox.maxY - bbox.minY) * zoom;
+        screenWidth = (bbox.maxX - bbox.minX) * zoom;
+        screenHeight = (bbox.maxY - bbox.minY) * zoom;
         if (Math.max(screenWidth, screenHeight) < 60) continue;
       }
 
@@ -825,8 +820,7 @@ export class CountryLayer {
       const areaKm2 = this._getCountryAreaKm2(iso3);
       if (areaKm2 < this.style.labelMinArea) continue;
 
-      // Размер шрифта по площади (логарифмическая шкала)
-      // < areaSmall: minSize, areaSmall: baseSize, areaLarge: maxSize
+      // Размер шрифта по площади (лог-шкала)
       let fontSize;
       if (areaKm2 <= areaSmall) {
         fontSize = minSize;
@@ -834,29 +828,62 @@ export class CountryLayer {
         fontSize = maxSize;
       } else {
         const logArea = Math.log10(areaKm2);
-        const t = (logArea - logSmall) / logRange; // 0..1 между areaSmall и areaLarge
+        const t = (logArea - logSmall) / logRange;
         fontSize = baseSize + t * (maxSize - baseSize);
       }
-      
-      // Ограничиваем максимальный размер экранным размером страны
+
+      // Ограничиваем размер экранным размером страны
       if (bbox) {
-        const screenWidth = (bbox.maxX - bbox.minX) * zoom;
-        const screenHeight = (bbox.maxY - bbox.minY) * zoom;
-        const maxFontByScreen = Math.min(screenWidth, screenHeight) * 0.6; // не шире 60% страны
-        if (fontSize / zoom > maxFontByScreen) {
-          fontSize = maxFontByScreen * zoom;
+        const maxFontByScreen = Math.min(screenWidth, screenHeight) * 0.6;
+        if (fontSize * zoom > maxFontByScreen) {
+          fontSize = maxFontByScreen / zoom;
         }
       }
 
-      ctx.font = `${fontSize}px "Unbounded", "Georgia", "Times New Roman", serif`;
-      
+      candidates.push({ label, fontSize, areaKm2 });
+    }
+
+    // 2) Крупные страны получают приоритет (чтобы мелкие уступали им место)
+    candidates.sort((a, b) => b.fontSize - a.fontSize || b.areaKm2 - a.areaKm2);
+
+    // 3) Размещаем подписи без наложений
+    ctx.fillStyle = this.style.labelColor;
+    ctx.globalAlpha = labelOpacity;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const placed = [];           // прямоугольники уже размещённых подписей (мировые координаты)
+    const pad = 3 / zoom;        // отступ между подписями (~3 экранных px)
+
+    for (const c of candidates) {
+      ctx.font = `${c.fontSize}px ${fontFamily}`;
+      const textWidth = ctx.measureText(c.label.name).width;
+      const textHeight = c.fontSize;
+
+      const x0 = c.label.x - textWidth / 2 - pad;
+      const x1 = c.label.x + textWidth / 2 + pad;
+      const y0 = c.label.y - textHeight / 2 - pad;
+      const y1 = c.label.y + textHeight / 2 + pad;
+
+      // Проверка пересечения с уже размещёнными подписями
+      let overlaps = false;
+      for (const r of placed) {
+        if (x0 < r.x1 && x1 > r.x0 && y0 < r.y1 && y1 > r.y0) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps) continue; // пропускаем подпись, чтобы не наложить
+
+      placed.push({ x0, x1, y0, y1 });
+
       // Тень для читаемости + размытие при зуме > 50%
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.8)';
       ctx.shadowBlur = (2 + labelBlur) / zoom;
       ctx.shadowOffsetX = 1 / zoom;
       ctx.shadowOffsetY = 1 / zoom;
-      ctx.fillText(label.name, label.x, label.y);
+      ctx.fillText(c.label.name, c.label.x, c.label.y);
       ctx.restore();
     }
     
@@ -895,9 +922,28 @@ export class CountryLayer {
   }
 
   _getPathBBox(path) {
-    // Примерный bbox через кэш или вычисление
-    // Path2D не дает доступ к координатам, используем центроид как приближение
+    // Path2D не даёт доступ к координатам — не используется
     return null;
+  }
+
+  // Кэш bounding box стран (в мировых пикселях)
+  _bboxCache = new Map();
+
+  _getCountryBBox(iso3, country) {
+    if (this._bboxCache.has(iso3)) return this._bboxCache.get(iso3);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const polys = this._getPolygons(country.geometry); // спроецированные кольца
+    for (const ring of polys) {
+      for (const [x, y] of ring) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    const bbox = (minX === Infinity) ? null : { minX, minY, maxX, maxY };
+    this._bboxCache.set(iso3, bbox);
+    return bbox;
   }
 
   // === Утилиты ===
