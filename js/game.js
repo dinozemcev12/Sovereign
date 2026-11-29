@@ -1,0 +1,133 @@
+/**
+ * Ядро игры: цикл, связка ввода + карта, обновление UI.
+ * ES-модуль.
+ */
+import { Input } from './input.js';
+import { Map } from './map.js';
+import { CountryLayer } from './countries.js';
+
+export class Game {
+  constructor(canvas, options = {}) {
+    this.canvas = canvas;
+    this.options = options;
+
+    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.input = new Input(canvas);
+    this.map = new Map(options.mapTexture || 'map.png');
+    this.countries = new CountryLayer(this.map, this.canvas, this.ctx, {
+      dataUrl: options.countriesData || 'data/countries_2000.geojson',
+      onReady: () => {
+        console.log('CountryLayer готов');
+      }
+    });
+
+    // Когда карта загрузится — пересчитываем проекцию стран и передаём наружу колбэк onReady
+    this.map.onReady = () => {
+      this.map._clampCamera();
+      if (this.countries.ready) {
+        this.countries.reproject();
+      }
+      if (typeof this.options.onReady === 'function') this.options.onReady();
+    };
+
+    this.lastTime = performance.now();
+    this.running = false;
+
+    // Обработка кликов
+    this._onClick = this._onClick.bind(this);
+    this.canvas.addEventListener('click', this._onClick);
+
+    this._resize = this._resize.bind(this);
+    this._loop   = this._loop.bind(this);
+
+    window.addEventListener('resize', this._resize);
+    this._resize();
+  }
+
+  _onClick(e) {
+    if (!this.countries.ready) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const country = this.countries.getCountryAt(x, y);
+    if (country) {
+      this.countries.selectedCountry = country.iso3;
+      if (typeof this.options.onCountrySelect === 'function') {
+        this.options.onCountrySelect(country);
+      }
+    } else {
+      this.countries.selectedCountry = null;
+      if (typeof this.options.onCountrySelect === 'function') {
+        this.options.onCountrySelect(null);
+      }
+    }
+  }
+
+  start() {
+    this.running = true;
+    this.lastTime = performance.now();
+    requestAnimationFrame(this._loop);
+  }
+
+  stop() {
+    this.running = false;
+  }
+
+  _resize() {
+    this.canvas.width  = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+    this.map._clampCamera();
+  }
+
+  _loop(now) {
+    if (!this.running) return;
+
+    const dt = Math.min((now - this.lastTime) / 1000, 0.1);
+    this.lastTime = now;
+
+    this._update(dt);
+    this._draw();
+
+    requestAnimationFrame(this._loop);
+  }
+
+  _update(dt) {
+    const map = this.map;
+    const input = this.input;
+    const screenW = window.innerWidth;
+    const screenH = window.innerHeight;
+    const speed = 600; // пикселей мира в секунду
+
+    // Перетаскивание мышью
+    if (input.pointerDown) {
+      const d = input.consumeDrag();
+      const dx = -d.x / map.zoom;
+      const dy = -d.y / map.zoom;
+      map.move(dx, dy);
+    }
+
+    // Зум колёсиком — вокруг курсора мыши
+    const wheel = input.consumeWheel();
+    if (wheel !== 0) {
+      map.zoomAt(wheel, input.mouse.x, input.mouse.y, screenW, screenH);
+    }
+
+    // Ховер над страной
+    if (this.countries.ready) {
+      const hovered = this.countries.getCountryAt(input.mouse.x, input.mouse.y);
+      this.countries.hoveredCountry = hovered ? hovered.iso3 : null;
+    }
+
+    map.update(dt);
+  }
+
+  _draw() {
+    const ctx = this.ctx;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+    this.map.draw(ctx);
+    this.countries.draw(ctx);
+  }
+}

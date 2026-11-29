@@ -1,0 +1,985 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "RUS", "NAME": "Россия", "ADMIN": "Russia", "owner": "RUS" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[30.0,70.0],[180.0,70.0],[180.0,41.0],[30.0,41.0],[30.0,70.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "USA", "NAME": "США", "ADMIN": "United States", "owner": "USA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-125.0,49.0],[-66.0,49.0],[-66.0,24.0],[-125.0,24.0],[-125.0,49.0]]],[[[-160.0,71.0],[-140.0,71.0],[-140.0,54.0],[-160.0,54.0],[-160.0,71.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CAN", "NAME": "Канада", "ADMIN": "Canada", "owner": "CAN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-141.0,83.0],[-52.0,83.0],[-52.0,41.0],[-141.0,41.0],[-141.0,83.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CHN", "NAME": "Китай", "ADMIN": "China", "owner": "CHN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[73.0,53.0],[135.0,53.0],[135.0,18.0],[73.0,18.0],[73.0,53.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BRA", "NAME": "Бразилия", "ADMIN": "Brazil", "owner": "BRA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-74.0,5.0],[-34.0,5.0],[-34.0,-34.0],[-74.0,-34.0],[-74.0,5.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "AUS", "NAME": "Австралия", "ADMIN": "Australia", "owner": "AUS" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[113.0,-10.0],[154.0,-10.0],[154.0,-44.0],[113.0,-44.0],[113.0,-10.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "IND", "NAME": "Индия", "ADMIN": "India", "owner": "IND" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[68.0,37.0],[97.0,37.0],[97.0,7.0],[68.0,7.0],[68.0,37.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ARG", "NAME": "Аргентина", "ADMIN": "Argentina", "owner": "ARG" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-74.0,-21.0],[-53.0,-21.0],[-53.0,-55.0],[-74.0,-55.0],[-74.0,-21.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "KAZ", "NAME": "Казахстан", "ADMIN": "Kazakhstan", "owner": "KAZ" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[46.0,55.0],[87.0,55.0],[87.0,40.0],[46.0,40.0],[46.0,55.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "DZA", "NAME": "Алжир", "ADMIN": "Algeria", "owner": "DZA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-9.0,37.0],[12.0,37.0],[12.0,19.0],[-9.0,19.0],[-9.0,37.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "COD", "NAME": "ДР Конго", "ADMIN": "Dem. Rep. Congo", "owner": "COD" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[12.0,5.0],[31.0,5.0],[31.0,-13.0],[12.0,-13.0],[12.0,5.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GRL", "NAME": "Гренландия", "ADMIN": "Greenland", "owner": "GRL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-73.0,83.0],[-11.0,83.0],[-11.0,59.0],[-73.0,59.0],[-73.0,83.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SAU", "NAME": "Саудовская Аравия", "ADMIN": "Saudi Arabia", "owner": "SAU" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[34.0,32.0],[56.0,32.0],[56.0,16.0],[34.0,16.0],[34.0,32.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MEX", "NAME": "Мексика", "ADMIN": "Mexico", "owner": "MEX" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-118.0,33.0],[-86.0,33.0],[-86.0,14.0],[-118.0,14.0],[-118.0,33.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "IDN", "NAME": "Индонезия", "ADMIN": "Indonesia", "owner": "IDN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[95.0,6.0],[141.0,6.0],[141.0,-11.0],[95.0,-11.0],[95.0,6.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SDN", "NAME": "Судан", "ADMIN": "Sudan", "owner": "SDN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[22.0,22.0],[38.0,22.0],[38.0,4.0],[22.0,4.0],[22.0,22.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LBY", "NAME": "Ливия", "ADMIN": "Libya", "owner": "LBY" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[9.0,33.0],[25.0,33.0],[25.0,20.0],[9.0,20.0],[9.0,33.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "IRN", "NAME": "Иран", "ADMIN": "Iran", "owner": "IRN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[44.0,40.0],[63.0,40.0],[63.0,25.0],[44.0,25.0],[44.0,40.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MNG", "NAME": "Монголия", "ADMIN": "Mongolia", "owner": "MNG" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[87.0,52.0],[119.0,52.0],[119.0,41.0],[87.0,41.0],[87.0,52.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PER", "NAME": "Перу", "ADMIN": "Peru", "owner": "PER" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-81.0,0.0],[-68.0,0.0],[-68.0,-18.0],[-81.0,-18.0],[-81.0,0.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TCD", "NAME": "Чад", "ADMIN": "Chad", "owner": "TCD" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[13.0,23.0],[24.0,23.0],[24.0,7.0],[13.0,7.0],[13.0,23.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NGA", "NAME": "Нигерия", "ADMIN": "Nigeria", "owner": "NGA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[2.0,14.0],[15.0,14.0],[15.0,4.0],[2.0,4.0],[2.0,14.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "VEN", "NAME": "Венесуэла", "ADMIN": "Venezuela", "owner": "VEN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-73.0,12.0],[-60.0,12.0],[-60.0,0.0],[-73.0,0.0],[-73.0,12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PAK", "NAME": "Пакистан", "ADMIN": "Pakistan", "owner": "PAK" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[61.0,37.0],[78.0,37.0],[78.0,23.0],[61.0,23.0],[61.0,37.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NAM", "NAME": "Намибия", "ADMIN": "Namibia", "owner": "NAM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[11.0,-17.0],[25.0,-17.0],[25.0,-29.0],[11.0,-29.0],[11.0,-17.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MOZ", "NAME": "Мозамбик", "ADMIN": "Mozambique", "owner": "MOZ" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[30.0,-10.0],[41.0,-10.0],[41.0,-27.0],[30.0,-27.0],[30.0,-10.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TUR", "NAME": "Турция", "ADMIN": "Turkey", "owner": "TUR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[26.0,42.0],[45.0,42.0],[45.0,36.0],[26.0,36.0],[26.0,42.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "COL", "NAME": "Колумбия", "ADMIN": "Colombia", "owner": "COL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-82.0,12.0],[-67.0,12.0],[-67.0,-4.0],[-82.0,-4.0],[-82.0,12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ZAF", "NAME": "ЮАР", "ADMIN": "South Africa", "owner": "ZAF" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[16.0,-22.0],[33.0,-22.0],[33.0,-35.0],[16.0,-35.0],[16.0,-22.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MMR", "NAME": "Мьянма", "ADMIN": "Myanmar", "owner": "MMR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[92.0,28.0],[101.0,28.0],[101.0,10.0],[92.0,10.0],[92.0,28.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "AFG", "NAME": "Афганистан", "ADMIN": "Afghanistan", "owner": "AFG" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[60.0,38.0],[75.0,38.0],[75.0,29.0],[60.0,29.0],[60.0,38.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SOM", "NAME": "Сомали", "ADMIN": "Somalia", "owner": "SOM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[41.0,12.0],[51.0,12.0],[51.0,-2.0],[41.0,-2.0],[41.0,12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CAF", "NAME": "ЦАР", "ADMIN": "Central African Rep.", "owner": "CAF" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[14.0,11.0],[27.0,11.0],[27.0,2.0],[14.0,2.0],[14.0,11.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "UKR", "NAME": "Украина", "ADMIN": "Ukraine", "owner": "UKR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[22.0,52.0],[40.0,52.0],[40.0,44.0],[22.0,44.0],[22.0,52.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BWA", "NAME": "Ботсвана", "ADMIN": "Botswana", "owner": "BWA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[20.0,-17.0],[29.0,-17.0],[29.0,-27.0],[20.0,-27.0],[20.0,-17.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MDG", "NAME": "Мадагаскар", "ADMIN": "Madagascar", "owner": "MDG" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[43.0,-12.0],[51.0,-12.0],[51.0,-26.0],[43.0,-26.0],[43.0,-12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "KEN", "NAME": "Кения", "ADMIN": "Kenya", "owner": "KEN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[34.0,5.0],[42.0,5.0],[42.0,-5.0],[34.0,-5.0],[34.0,5.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "YEM", "NAME": "Йемен", "ADMIN": "Yemen", "owner": "YEM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[43.0,19.0],[55.0,19.0],[55.0,12.0],[43.0,12.0],[43.0,19.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "THA", "NAME": "Таиланд", "ADMIN": "Thailand", "owner": "THA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[97.0,21.0],[106.0,21.0],[106.0,6.0],[97.0,6.0],[97.0,21.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ESP", "NAME": "Испания", "ADMIN": "Spain", "owner": "ESP" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-9.0,44.0],[4.0,44.0],[4.0,36.0],[-9.0,36.0],[-9.0,44.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "FRA", "NAME": "Франция", "ADMIN": "France", "owner": "FRA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-5.0,51.0],[8.0,51.0],[8.0,42.0],[-5.0,42.0],[-5.0,51.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "DEU", "NAME": "Германия", "ADMIN": "Germany", "owner": "DEU" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[5.0,55.0],[15.0,55.0],[15.0,47.0],[5.0,47.0],[5.0,55.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "JPN", "NAME": "Япония", "ADMIN": "Japan", "owner": "JPN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[129.0,46.0],[146.0,46.0],[146.0,31.0],[129.0,31.0],[129.0,46.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GBR", "NAME": "Великобритания", "ADMIN": "United Kingdom", "owner": "GBR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-8.0,61.0],[2.0,61.0],[2.0,50.0],[-8.0,50.0],[-8.0,61.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ITA", "NAME": "Италия", "ADMIN": "Italy", "owner": "ITA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[6.0,47.0],[19.0,47.0],[19.0,36.0],[6.0,36.0],[6.0,47.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "EGY", "NAME": "Египет", "ADMIN": "Egypt", "owner": "EGY" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[25.0,31.0],[37.0,31.0],[37.0,22.0],[25.0,22.0],[25.0,31.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TZA", "NAME": "Танзания", "ADMIN": "Tanzania", "owner": "TZA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[29.0,-1.0],[40.0,-1.0],[40.0,-12.0],[29.0,-12.0],[29.0,-1.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NGA", "NAME": "Нигерия", "ADMIN": "Nigeria", "owner": "NGA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[2.0,14.0],[15.0,14.0],[15.0,4.0],[2.0,4.0],[2.0,14.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "POL", "NAME": "Польша", "ADMIN": "Poland", "owner": "POL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[14.0,55.0],[24.0,55.0],[24.0,49.0],[14.0,49.0],[14.0,55.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "VNM", "NAME": "Вьетнам", "ADMIN": "Vietnam", "owner": "VNM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[102.0,23.0],[110.0,23.0],[110.0,8.0],[102.0,8.0],[102.0,23.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MYS", "NAME": "Малайзия", "ADMIN": "Malaysia", "owner": "MYS" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[99.0,7.0],[119.0,7.0],[119.0,1.0],[99.0,1.0],[99.0,7.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "KOR", "NAME": "Южная Корея", "ADMIN": "South Korea", "owner": "KOR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[124.0,38.0],[131.0,38.0],[131.0,33.0],[124.0,33.0],[124.0,38.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PRK", "NAME": "Северная Корея", "ADMIN": "North Korea", "owner": "PRK" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[124.0,43.0],[131.0,43.0],[131.0,38.0],[124.0,38.0],[124.0,43.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "IRQ", "NAME": "Ирак", "ADMIN": "Iraq", "owner": "IRQ" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[39.0,37.0],[49.0,37.0],[49.0,29.0],[39.0,29.0],[39.0,37.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MAR", "NAME": "Марокко", "ADMIN": "Morocco", "owner": "MAR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-13.0,36.0],[-1.0,36.0],[-1.0,27.0],[-13.0,27.0],[-13.0,36.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "UZB", "NAME": "Узбекистан", "ADMIN": "Uzbekistan", "owner": "UZB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[55.0,45.0],[73.0,45.0],[73.0,37.0],[55.0,37.0],[55.0,45.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SYR", "NAME": "Сирия", "ADMIN": "Syria", "owner": "SYR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[35.0,37.0],[42.0,37.0],[42.0,32.0],[35.0,32.0],[35.0,37.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CMR", "NAME": "Камерун", "ADMIN": "Cameroon", "owner": "CMR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[8.0,13.0],[16.0,13.0],[16.0,2.0],[8.0,2.0],[8.0,13.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TKM", "NAME": "Туркменистан", "ADMIN": "Turkmenistan", "owner": "TKM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[52.0,43.0],[66.0,43.0],[66.0,35.0],[52.0,35.0],[52.0,43.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BOL", "NAME": "Боливия", "ADMIN": "Bolivia", "owner": "BOL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-69.0,-9.0],[-57.0,-9.0],[-57.0,-23.0],[-69.0,-23.0],[-69.0,-9.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ZMB", "NAME": "Замбия", "ADMIN": "Zambia", "owner": "ZMB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[22.0,-8.0],[34.0,-8.0],[34.0,-18.0],[22.0,-18.0],[22.0,-8.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ECU", "NAME": "Эквадор", "ADMIN": "Ecuador", "owner": "ECU" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-81.0,2.0],[-75.0,2.0],[-75.0,-5.0],[-81.0,-5.0],[-81.0,2.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GHA", "NAME": "Гана", "ADMIN": "Ghana", "owner": "GHA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-3.0,11.0],[1.0,11.0],[1.0,5.0],[-3.0,5.0],[-3.0,11.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ROU", "NAME": "Румыния", "ADMIN": "Romania", "owner": "ROU" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[20.0,48.0],[30.0,48.0],[30.0,43.0],[20.0,43.0],[20.0,48.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LAO", "NAME": "Лаос", "ADMIN": "Laos", "owner": "LAO" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[100.0,22.0],[108.0,22.0],[108.0,14.0],[100.0,14.0],[100.0,22.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "UGA", "NAME": "Уганда", "ADMIN": "Uganda", "owner": "UGA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[29.0,4.0],[35.0,4.0],[35.0,-1.0],[29.0,-1.0],[29.0,4.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GUY", "NAME": "Гайана", "ADMIN": "Guyana", "owner": "GUY" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-61.0,8.0],[-56.0,8.0],[-56.0,1.0],[-61.0,1.0],[-61.0,8.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BLR", "NAME": "Беларусь", "ADMIN": "Belarus", "owner": "BLR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[23.0,56.0],[33.0,56.0],[33.0,51.0],[23.0,51.0],[23.0,56.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "KGZ", "NAME": "Кыргызстан", "ADMIN": "Kyrgyzstan", "owner": "KGZ" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[69.0,43.0],[80.0,43.0],[80.0,39.0],[69.0,39.0],[69.0,43.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TJK", "NAME": "Таджикистан", "ADMIN": "Tajikistan", "owner": "TJK" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[67.0,41.0],[75.0,41.0],[75.0,36.0],[67.0,36.0],[67.0,41.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "URY", "NAME": "Уругвай", "ADMIN": "Uruguay", "owner": "URY" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-58.0,-30.0],[-53.0,-30.0],[-53.0,-35.0],[-58.0,-35.0],[-58.0,-30.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SUR", "NAME": "Суринам", "ADMIN": "Suriname", "owner": "SUR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-58.0,6.0],[-54.0,6.0],[-54.0,2.0],[-58.0,2.0],[-58.0,6.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TUN", "NAME": "Тунис", "ADMIN": "Tunisia", "owner": "TUN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[7.0,37.0],[12.0,37.0],[12.0,30.0],[7.0,30.0],[7.0,37.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NPL", "NAME": "Непал", "ADMIN": "Nepal", "owner": "NPL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[80.0,30.0],[88.0,30.0],[88.0,26.0],[80.0,26.0],[80.0,30.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BGD", "NAME": "Бангладеш", "ADMIN": "Bangladesh", "owner": "BGD" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[88.0,26.0],[93.0,26.0],[93.0,20.0],[88.0,20.0],[88.0,26.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PRY", "NAME": "Парагвай", "ADMIN": "Paraguay", "owner": "PRY" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-62.0,-19.0],[-54.0,-19.0],[-54.0,-28.0],[-62.0,-28.0],[-62.0,-19.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "JOR", "NAME": "Иордания", "ADMIN": "Jordan", "owner": "JOR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[35.0,33.0],[39.0,33.0],[39.0,29.0],[35.0,29.0],[35.0,33.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "HTI", "NAME": "Гаити", "ADMIN": "Haiti", "owner": "HTI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-74.0,20.0],[-71.0,20.0],[-71.0,18.0],[-74.0,18.0],[-74.0,20.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CUB", "NAME": "Куба", "ADMIN": "Cuba", "owner": "CUB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-85.0,23.0],[-74.0,23.0],[-74.0,20.0],[-85.0,20.0],[-85.0,23.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ISL", "NAME": "Исландия", "ADMIN": "Iceland", "owner": "ISL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-25.0,66.0],[-13.0,66.0],[-13.0,63.0],[-25.0,63.0],[-25.0,66.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "HRV", "NAME": "Хорватия", "ADMIN": "Croatia", "owner": "HRV" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[13.0,46.0],[19.0,46.0],[19.0,42.0],[13.0,42.0],[13.0,46.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BGR", "NAME": "Болгария", "ADMIN": "Bulgaria", "owner": "BGR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[22.0,44.0],[29.0,44.0],[29.0,41.0],[22.0,41.0],[22.0,44.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GRC", "NAME": "Греция", "ADMIN": "Greece", "owner": "GRC" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[19.0,42.0],[28.0,42.0],[28.0,35.0],[19.0,35.0],[19.0,42.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "HUN", "NAME": "Венгрия", "ADMIN": "Hungary", "owner": "HUN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[16.0,48.0],[23.0,48.0],[23.0,45.0],[16.0,45.0],[16.0,48.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "AUT", "NAME": "Австрия", "ADMIN": "Austria", "owner": "AUT" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[9.0,49.0],[17.0,49.0],[17.0,46.0],[9.0,46.0],[9.0,49.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CHE", "NAME": "Швейцария", "ADMIN": "Switzerland", "owner": "CHE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[5.0,48.0],[11.0,48.0],[11.0,46.0],[5.0,46.0],[5.0,48.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BEL", "NAME": "Бельгия", "ADMIN": "Belgium", "owner": "BEL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[2.0,51.0],[6.0,51.0],[6.0,50.0],[2.0,50.0],[2.0,51.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NLD", "NAME": "Нидерланды", "ADMIN": "Netherlands", "owner": "NLD" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[3.0,53.0],[7.0,53.0],[7.0,51.0],[3.0,51.0],[3.0,53.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "DNK", "NAME": "Дания", "ADMIN": "Denmark", "owner": "DNK" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[8.0,57.0],[13.0,57.0],[13.0,55.0],[8.0,55.0],[8.0,57.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SWE", "NAME": "Швеция", "ADMIN": "Sweden", "owner": "SWE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[11.0,69.0],[24.0,69.0],[24.0,55.0],[11.0,55.0],[11.0,69.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NOR", "NAME": "Норвегия", "ADMIN": "Norway", "owner": "NOR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[4.0,71.0],[31.0,71.0],[31.0,58.0],[4.0,58.0],[4.0,71.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "FIN", "NAME": "Финляндия", "ADMIN": "Finland", "owner": "FIN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[20.0,70.0],[31.0,70.0],[31.0,60.0],[20.0,60.0],[20.0,70.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "EST", "NAME": "Эстония", "ADMIN": "Estonia", "owner": "EST" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[21.0,59.0],[28.0,59.0],[28.0,57.0],[21.0,57.0],[21.0,59.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LVA", "NAME": "Латвия", "ADMIN": "Latvia", "owner": "LVA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[21.0,58.0],[28.0,58.0],[28.0,56.0],[21.0,56.0],[21.0,58.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LTU", "NAME": "Литва", "ADMIN": "Lithuania", "owner": "LTU" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[21.0,56.0],[27.0,56.0],[27.0,54.0],[21.0,54.0],[21.0,56.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MDA", "NAME": "Молдова", "ADMIN": "Moldova", "owner": "MDA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[26.0,48.0],[30.0,48.0],[30.0,45.0],[26.0,45.0],[26.0,48.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GEO", "NAME": "Грузия", "ADMIN": "Georgia", "owner": "GEO" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[40.0,43.0],[47.0,43.0],[47.0,41.0],[40.0,41.0],[40.0,43.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ARM", "NAME": "Армения", "ADMIN": "Armenia", "owner": "ARM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[43.0,41.0],[46.0,41.0],[46.0,38.0],[43.0,38.0],[43.0,41.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "AZE", "NAME": "Азербайджан", "ADMIN": "Azerbaijan", "owner": "AZE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[47.0,42.0],[50.0,42.0],[50.0,38.0],[47.0,38.0],[47.0,42.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SVK", "NAME": "Словакия", "ADMIN": "Slovakia", "owner": "SVK" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[16.0,49.0],[22.0,49.0],[22.0,47.0],[16.0,47.0],[16.0,49.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SVN", "NAME": "Словения", "ADMIN": "Slovenia", "owner": "SVN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[13.0,46.0],[16.0,46.0],[16.0,45.0],[13.0,45.0],[13.0,46.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BIH", "NAME": "Босния и Герцеговина", "ADMIN": "Bosnia and Herz.", "owner": "BIH" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[15.0,45.0],[20.0,45.0],[20.0,42.0],[15.0,42.0],[15.0,45.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SRB", "NAME": "Сербия", "ADMIN": "Serbia", "owner": "SRB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[18.0,46.0],[23.0,46.0],[23.0,42.0],[18.0,42.0],[18.0,46.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MNE", "NAME": "Черногория", "ADMIN": "Montenegro", "owner": "MNE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[18.0,43.0],[20.0,43.0],[20.0,42.0],[18.0,42.0],[18.0,43.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ALB", "NAME": "Албания", "ADMIN": "Albania", "owner": "ALB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[19.0,42.0],[21.0,42.0],[21.0,39.0],[19.0,39.0],[19.0,42.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MKD", "NAME": "Северная Македония", "ADMIN": "North Macedonia", "owner": "MKD" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[20.0,42.0],[23.0,42.0],[23.0,40.0],[20.0,40.0],[20.0,42.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CYP", "NAME": "Кипр", "ADMIN": "Cyprus", "owner": "CYP" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[32.0,35.0],[35.0,35.0],[35.0,34.0],[32.0,34.0],[32.0,35.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MLT", "NAME": "Мальта", "ADMIN": "Malta", "owner": "MLT" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[14.0,36.0],[15.0,36.0],[15.0,35.0],[14.0,35.0],[14.0,36.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LUX", "NAME": "Люксембург", "ADMIN": "Luxembourg", "owner": "LUX" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[5.0,50.0],[6.0,50.0],[6.0,49.0],[5.0,49.0],[5.0,50.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "AND", "NAME": "Андорра", "ADMIN": "Andorra", "owner": "AND" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[1.0,42.0],[2.0,42.0],[2.0,41.0],[1.0,41.0],[1.0,42.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MCO", "NAME": "Монако", "ADMIN": "Monaco", "owner": "MCO" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[7.0,43.0],[8.0,43.0],[8.0,42.0],[7.0,42.0],[7.0,43.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SMR", "NAME": "Сан-Марино", "ADMIN": "San Marino", "owner": "SMR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[12.0,44.0],[13.0,44.0],[13.0,43.0],[12.0,43.0],[12.0,44.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "VAT", "NAME": "Ватикан", "ADMIN": "Vatican", "owner": "VAT" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[12.0,42.0],[13.0,42.0],[13.0,41.0],[12.0,41.0],[12.0,42.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LIE", "NAME": "Лихтенштейн", "ADMIN": "Liechtenstein", "owner": "LIE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[9.0,47.0],[10.0,47.0],[10.0,46.0],[9.0,46.0],[9.0,47.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ISR", "NAME": "Израиль", "ADMIN": "Israel", "owner": "ISR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[34.0,33.0],[36.0,33.0],[36.0,30.0],[34.0,30.0],[34.0,33.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LBN", "NAME": "Ливан", "ADMIN": "Lebanon", "owner": "LBN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[35.0,34.0],[36.0,34.0],[36.0,33.0],[35.0,33.0],[35.0,34.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PSE", "NAME": "Палестина", "ADMIN": "Palestine", "owner": "PSE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[34.0,32.0],[35.0,32.0],[35.0,31.0],[34.0,31.0],[34.0,32.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "OMN", "NAME": "Оман", "ADMIN": "Oman", "owner": "OMN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[52.0,26.0],[60.0,26.0],[60.0,16.0],[52.0,16.0],[52.0,26.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ARE", "NAME": "ОАЭ", "ADMIN": "UAE", "owner": "ARE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[51.0,26.0],[56.0,26.0],[56.0,22.0],[51.0,22.0],[51.0,26.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "QAT", "NAME": "Катар", "ADMIN": "Qatar", "owner": "QAT" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[50.0,26.0],[52.0,26.0],[52.0,24.0],[50.0,24.0],[50.0,26.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BHR", "NAME": "Бахрейн", "ADMIN": "Bahrain", "owner": "BHR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[50.0,26.0],[51.0,26.0],[51.0,25.0],[50.0,25.0],[50.0,26.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "KWT", "NAME": "Кувейт", "ADMIN": "Kuwait", "owner": "KWT" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[46.0,30.0],[48.0,30.0],[48.0,28.0],[46.0,28.0],[46.0,30.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SGP", "NAME": "Сингапур", "ADMIN": "Singapore", "owner": "SGP" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[103.0,1.0],[104.0,1.0],[104.0,0.0],[103.0,0.0],[103.0,1.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BRN", "NAME": "Бруней", "ADMIN": "Brunei", "owner": "BRN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[114.0,5.0],[115.0,5.0],[115.0,4.0],[114.0,4.0],[114.0,5.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TLS", "NAME": "Восточный Тимор", "ADMIN": "Timor-Leste", "owner": "TLS" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[124.0,-8.0],[127.0,-8.0],[127.0,-10.0],[124.0,-10.0],[124.0,-8.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "FSM", "NAME": "Микронезия", "ADMIN": "Micronesia", "owner": "FSM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[137.0,10.0],[163.0,10.0],[163.0,1.0],[137.0,1.0],[137.0,10.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MHL", "NAME": "Маршалловы Острова", "ADMIN": "Marshall Islands", "owner": "MHL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[160.0,15.0],[175.0,15.0],[175.0,4.0],[160.0,4.0],[160.0,15.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PLW", "NAME": "Палау", "ADMIN": "Palau", "owner": "PLW" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[134.0,8.0],[135.0,8.0],[135.0,7.0],[134.0,7.0],[134.0,8.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NRU", "NAME": "Науру", "ADMIN": "Nauru", "owner": "NRU" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[166.0,-1.0],[167.0,-1.0],[167.0,-2.0],[166.0,-2.0],[166.0,-1.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TUV", "NAME": "Тувалу", "ADMIN": "Tuvalu", "owner": "TUV" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[179.0,-8.0],[180.0,-8.0],[180.0,-9.0],[179.0,-9.0],[179.0,-8.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "KIR", "NAME": "Кирибати", "ADMIN": "Kiribati", "owner": "KIR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[172.0,4.0],[177.0,4.0],[177.0,-2.0],[172.0,-2.0],[172.0,4.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "VUT", "NAME": "Вануату", "ADMIN": "Vanuatu", "owner": "VUT" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[166.0,-13.0],[170.0,-13.0],[170.0,-20.0],[166.0,-20.0],[166.0,-13.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "FJI", "NAME": "Фиджи", "ADMIN": "Fiji", "owner": "FJI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[177.0,-15.0],[179.0,-15.0],[179.0,-20.0],[177.0,-20.0],[177.0,-15.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "WSM", "NAME": "Самоа", "ADMIN": "Samoa", "owner": "WSM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-172.0,-14.0],[-171.0,-14.0],[-171.0,-15.0],[-172.0,-15.0],[-172.0,-14.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TON", "NAME": "Тонга", "ADMIN": "Tonga", "owner": "TON" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-175.0,-15.0],[-174.0,-15.0],[-174.0,-22.0],[-175.0,-22.0],[-175.0,-15.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SLB", "NAME": "Соломоновы Острова", "ADMIN": "Solomon Islands", "owner": "SLB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[155.0,-6.0],[167.0,-6.0],[167.0,-12.0],[155.0,-12.0],[155.0,-6.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PNG", "NAME": "Папуа — Новая Гвинея", "ADMIN": "Papua New Guinea", "owner": "PNG" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[141.0,-1.0],[155.0,-1.0],[155.0,-12.0],[141.0,-12.0],[141.0,-1.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NZL", "NAME": "Новая Зеландия", "ADMIN": "New Zealand", "owner": "NZL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[166.0,-34.0],[179.0,-34.0],[179.0,-47.0],[166.0,-47.0],[166.0,-34.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CHL", "NAME": "Чили", "ADMIN": "Chile", "owner": "CHL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-76.0,-17.0],[-66.0,-17.0],[-66.0,-56.0],[-76.0,-56.0],[-76.0,-17.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BOL", "NAME": "Боливия", "ADMIN": "Bolivia", "owner": "BOL" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-69.0,-9.0],[-57.0,-9.0],[-57.0,-23.0],[-69.0,-23.0],[-69.0,-9.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PRY", "NAME": "Парагвай", "ADMIN": "Paraguay", "owner": "PRY" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-62.0,-19.0],[-54.0,-19.0],[-54.0,-28.0],[-62.0,-28.0],[-62.0,-19.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SLV", "NAME": "Сальвадор", "ADMIN": "El Salvador", "owner": "SLV" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-90.0,14.0],[-88.0,14.0],[-88.0,13.0],[-90.0,13.0],[-90.0,14.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "HND", "NAME": "Гондурас", "ADMIN": "Honduras", "owner": "HND" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-89.0,16.0],[-83.0,16.0],[-83.0,13.0],[-89.0,13.0],[-89.0,16.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NIC", "NAME": "Никарагуа", "ADMIN": "Nicaragua", "owner": "NIC" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-88.0,15.0],[-83.0,15.0],[-83.0,11.0],[-88.0,11.0],[-88.0,15.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CRI", "NAME": "Коста-Рика", "ADMIN": "Costa Rica", "owner": "CRI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-86.0,11.0],[-82.0,11.0],[-82.0,8.0],[-86.0,8.0],[-86.0,11.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "PAN", "NAME": "Панама", "ADMIN": "Panama", "owner": "PAN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-83.0,10.0],[-77.0,10.0],[-77.0,7.0],[-83.0,7.0],[-83.0,10.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "DOM", "NAME": "Доминикана", "ADMIN": "Dominican Rep.", "owner": "DOM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-72.0,20.0],[-68.0,20.0],[-68.0,17.0],[-72.0,17.0],[-72.0,20.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "HTI", "NAME": "Гаити", "ADMIN": "Haiti", "owner": "HTI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-74.0,20.0],[-71.0,20.0],[-71.0,18.0],[-74.0,18.0],[-74.0,20.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "JAM", "NAME": "Ямайка", "ADMIN": "Jamaica", "owner": "JAM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-78.0,18.0],[-76.0,18.0],[-76.0,17.0],[-78.0,17.0],[-78.0,18.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BHS", "NAME": "Багамы", "ADMIN": "Bahamas", "owner": "BHS" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-80.0,27.0],[-72.0,27.0],[-72.0,21.0],[-80.0,21.0],[-80.0,27.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TTO", "NAME": "Тринидад и Тобаго", "ADMIN": "Trinidad and Tobago", "owner": "TTO" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-62.0,11.0],[-60.0,11.0],[-60.0,10.0],[-62.0,10.0],[-62.0,11.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BRB", "NAME": "Барбадос", "ADMIN": "Barbados", "owner": "BRB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-59.0,13.0],[-59.0,13.0],[-59.0,13.0],[-59.0,13.0],[-59.0,13.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GRD", "NAME": "Гренада", "ADMIN": "Grenada", "owner": "GRD" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-62.0,12.0],[-61.0,12.0],[-61.0,12.0],[-62.0,12.0],[-62.0,12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LCA", "NAME": "Сент-Люсия", "ADMIN": "Saint Lucia", "owner": "LCA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-61.0,14.0],[-60.0,14.0],[-60.0,13.0],[-61.0,13.0],[-61.0,14.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "VCT", "NAME": "Сент-Винсент и Гренадины", "ADMIN": "St. Vincent", "owner": "VCT" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-61.0,13.0],[-61.0,13.0],[-61.0,13.0],[-61.0,13.0],[-61.0,13.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ATG", "NAME": "Антигуа и Барбуда", "ADMIN": "Antigua and Barbuda", "owner": "ATG" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-62.0,17.0],[-61.0,17.0],[-61.0,17.0],[-62.0,17.0],[-62.0,17.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "KNA", "NAME": "Сент-Китс и Невис", "ADMIN": "St. Kitts and Nevis", "owner": "KNA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-63.0,17.0],[-62.0,17.0],[-62.0,17.0],[-63.0,17.0],[-63.0,17.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "DMA", "NAME": "Доминика", "ADMIN": "Dominica", "owner": "DMA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-61.0,15.0],[-61.0,15.0],[-61.0,15.0],[-61.0,15.0],[-61.0,15.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GNB", "NAME": "Гвинея-Бисау", "ADMIN": "Guinea-Bissau", "owner": "GNB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-16.0,12.0],[-13.0,12.0],[-13.0,10.0],[-16.0,10.0],[-16.0,12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GIN", "NAME": "Гвинея", "ADMIN": "Guinea", "owner": "GIN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-15.0,12.0],[-7.0,12.0],[-7.0,7.0],[-15.0,7.0],[-15.0,12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SLE", "NAME": "Сьерра-Леоне", "ADMIN": "Sierra Leone", "owner": "SLE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-13.0,10.0],[-10.0,10.0],[-10.0,7.0],[-13.0,7.0],[-13.0,10.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LBR", "NAME": "Либерия", "ADMIN": "Liberia", "owner": "LBR" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-11.0,8.0],[-7.0,8.0],[-7.0,4.0],[-11.0,4.0],[-11.0,8.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CIV", "NAME": "Кот-д'Ивуар", "ADMIN": "Ivory Coast", "owner": "CIV" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-8.0,10.0],[-2.0,10.0],[-2.0,4.0],[-8.0,4.0],[-8.0,10.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BFA", "NAME": "Буркина-Фасо", "ADMIN": "Burkina Faso", "owner": "BFA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-5.0,15.0],[2.0,15.0],[2.0,10.0],[-5.0,10.0],[-5.0,15.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MLI", "NAME": "Мали", "ADMIN": "Mali", "owner": "MLI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-12.0,25.0],[4.0,25.0],[4.0,10.0],[-12.0,10.0],[-12.0,25.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MRT", "NAME": "Мавритания", "ADMIN": "Mauritania", "owner": "MRT" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-17.0,27.0],[-5.0,27.0],[-5.0,15.0],[-17.0,15.0],[-17.0,27.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SEN", "NAME": "Сенегал", "ADMIN": "Senegal", "owner": "SEN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-17.0,16.0],[-11.0,16.0],[-11.0,12.0],[-17.0,12.0],[-17.0,16.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GMB", "NAME": "Гамбия", "ADMIN": "Gambia", "owner": "GMB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-16.0,13.0],[-14.0,13.0],[-14.0,13.0],[-16.0,13.0],[-16.0,13.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "CPV", "NAME": "Кабо-Верде", "ADMIN": "Cape Verde", "owner": "CPV" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[-25.0,17.0],[-22.0,17.0],[-22.0,14.0],[-25.0,14.0],[-25.0,17.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "STP", "NAME": "Сан-Томе и Принсипи", "ADMIN": "Sao Tome and Principe", "owner": "STP" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[6.0,2.0],[7.0,2.0],[7.0,1.0],[6.0,1.0],[6.0,2.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GNQ", "NAME": "Экваториальная Гвинея", "ADMIN": "Equatorial Guinea", "owner": "GNQ" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[9.0,2.0],[11.0,2.0],[11.0,1.0],[9.0,1.0],[9.0,2.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "GAB", "NAME": "Габон", "ADMIN": "Gabon", "owner": "GAB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[8.0,2.0],[14.0,2.0],[14.0,-4.0],[8.0,-4.0],[8.0,2.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "COG", "NAME": "Конго", "ADMIN": "Congo", "owner": "COG" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[11.0,4.0],[18.0,4.0],[18.0,-5.0],[11.0,-5.0],[11.0,4.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "COD", "NAME": "ДР Конго", "ADMIN": "Dem. Rep. Congo", "owner": "COD" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[12.0,5.0],[31.0,5.0],[31.0,-13.0],[12.0,-13.0],[12.0,5.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "RWA", "NAME": "Руанда", "ADMIN": "Rwanda", "owner": "RWA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[29.0,-1.0],[31.0,-1.0],[31.0,-3.0],[29.0,-3.0],[29.0,-1.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BDI", "NAME": "Бурунди", "ADMIN": "Burundi", "owner": "BDI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[29.0,-2.0],[31.0,-2.0],[31.0,-4.0],[29.0,-4.0],[29.0,-2.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "DJI", "NAME": "Джибути", "ADMIN": "Djibouti", "owner": "DJI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[41.0,12.0],[43.0,12.0],[43.0,11.0],[41.0,11.0],[41.0,12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ERI", "NAME": "Эритрея", "ADMIN": "Eritrea", "owner": "ERI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[36.0,18.0],[43.0,18.0],[43.0,12.0],[36.0,12.0],[36.0,18.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ETH", "NAME": "Эфиопия", "ADMIN": "Ethiopia", "owner": "ETH" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[33.0,18.0],[48.0,18.0],[48.0,3.0],[33.0,3.0],[33.0,18.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SOM", "NAME": "Сомали", "ADMIN": "Somalia", "owner": "SOM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[41.0,12.0],[51.0,12.0],[51.0,-2.0],[41.0,-2.0],[41.0,12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "KEN", "NAME": "Кения", "ADMIN": "Kenya", "owner": "KEN" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[34.0,5.0],[42.0,5.0],[42.0,-5.0],[34.0,-5.0],[34.0,5.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "TZA", "NAME": "Танзания", "ADMIN": "Tanzania", "owner": "TZA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[29.0,-1.0],[40.0,-1.0],[40.0,-12.0],[29.0,-12.0],[29.0,-1.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "UGA", "NAME": "Уганда", "ADMIN": "Uganda", "owner": "UGA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[29.0,4.0],[35.0,4.0],[35.0,-1.0],[29.0,-1.0],[29.0,4.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ZMB", "NAME": "Замбия", "ADMIN": "Zambia", "owner": "ZMB" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[22.0,-8.0],[34.0,-8.0],[34.0,-18.0],[22.0,-18.0],[22.0,-8.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MWI", "NAME": "Малави", "ADMIN": "Malawi", "owner": "MWI" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[33.0,-9.0],[36.0,-9.0],[36.0,-17.0],[33.0,-17.0],[33.0,-9.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MOZ", "NAME": "Мозамбик", "ADMIN": "Mozambique", "owner": "MOZ" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[30.0,-10.0],[41.0,-10.0],[41.0,-27.0],[30.0,-27.0],[30.0,-10.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ZWE", "NAME": "Зимбабве", "ADMIN": "Zimbabwe", "owner": "ZWE" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[25.0,-15.0],[33.0,-15.0],[33.0,-22.0],[25.0,-22.0],[25.0,-15.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "BWA", "NAME": "Ботсвана", "ADMIN": "Botswana", "owner": "BWA" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[20.0,-17.0],[29.0,-17.0],[29.0,-27.0],[20.0,-27.0],[20.0,-17.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "NAM", "NAME": "Намибия", "ADMIN": "Namibia", "owner": "NAM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[11.0,-17.0],[25.0,-17.0],[25.0,-29.0],[11.0,-29.0],[11.0,-17.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "ZAF", "NAME": "ЮАР", "ADMIN": "South Africa", "owner": "ZAF" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[16.0,-22.0],[33.0,-22.0],[33.0,-35.0],[16.0,-35.0],[16.0,-22.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "LSO", "NAME": "Лесото", "ADMIN": "Lesotho", "owner": "LSO" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[27.0,-29.0],[29.0,-29.0],[29.0,-31.0],[27.0,-31.0],[27.0,-29.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SWZ", "NAME": "Эсватини", "ADMIN": "Eswatini", "owner": "SWZ" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[31.0,-26.0],[32.0,-26.0],[32.0,-27.0],[31.0,-27.0],[31.0,-26.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MDG", "NAME": "Мадагаскар", "ADMIN": "Madagascar", "owner": "MDG" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[43.0,-12.0],[51.0,-12.0],[51.0,-26.0],[43.0,-26.0],[43.0,-12.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "MUS", "NAME": "Маврикий", "ADMIN": "Mauritius", "owner": "MUS" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[57.0,-20.0],[58.0,-20.0],[58.0,-21.0],[57.0,-21.0],[57.0,-20.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "SYC", "NAME": "Сейшелы", "ADMIN": "Seychelles", "owner": "SYC" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[55.0,-4.0],[56.0,-4.0],[56.0,-5.0],[55.0,-5.0],[55.0,-4.0]]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ISO_A3": "COM", "NAME": "Коморы", "ADMIN": "Comoros", "owner": "COM" },
+      "geometry": { "type": "MultiPolygon", "coordinates": [[[[43.0,-11.0],[44.0,-11.0],[44.0,-12.0],[43.0,-12.0],[43.0,-11.0]]]] }
+    }
+  ]
+}
