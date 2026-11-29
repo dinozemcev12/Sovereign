@@ -81,6 +81,13 @@ function iso3ToFlagUrl(iso3) {
   return `flags/${iso2.toLowerCase()}.webp`;
 }
 
+// Название страны с учётом текущего языка
+function getCountryName(country) {
+  if (!country) return '—';
+  if (i18n.lang === 'ru' && country.nameRu) return country.nameRu;
+  return country.name;
+}
+
 // ---------- i18n ----------
 const i18n = {
   lang: localStorage.getItem('sovereign_lang') || 'ru',
@@ -181,7 +188,7 @@ function showCountryCard(country) {
   countrySelectionOverlay.classList.add('hidden');
   countryCardPanel.classList.remove('hidden');
 
-  cardCountryNameEl.textContent = country.name;
+  cardCountryNameEl.textContent = getCountryName(country);
   cardCountryCodeEl.textContent = country.iso3;
   cardFlagEl.title = country.iso3;
   const flagUrl = iso3ToFlagUrl(country.iso3);
@@ -336,7 +343,7 @@ canvas.addEventListener('mousemove', (e) => {
     // Показываем tooltip если страна сменилась
     if (lastTooltipCountry !== country.iso3) {
       lastTooltipCountry = country.iso3;
-      tooltip.textContent = country.name;
+      tooltip.textContent = getCountryName(country);
       tooltip.style.left = (e.clientX + 12) + 'px';
       tooltip.style.top = (e.clientY + 12) + 'px';
       tooltip.style.display = 'block';

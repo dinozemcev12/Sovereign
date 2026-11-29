@@ -108,7 +108,7 @@ export class CountryLayer {
     if (!this.countries.has('SML')) {
       const somaliland = {
         type: 'Feature',
-        properties: { ISO_A3: 'SML', NAME: 'Somaliland', ADMIN: 'Somaliland', owner: 'SML' },
+        properties: { ISO_A3: 'SML', NAME: 'Somaliland', ADMIN: 'Somaliland', owner: 'SML', name_ru: 'Сомалиленд' },
         geometry: {
           type: 'Polygon',
           coordinates: [[
@@ -128,7 +128,7 @@ export class CountryLayer {
     if (!this.countries.has('ESH')) {
       const westernSahara = {
         type: 'Feature',
-        properties: { ISO_A3: 'ESH', NAME: 'Western Sahara', ADMIN: 'Western Sahara', owner: 'ESH', disputed: false },
+        properties: { ISO_A3: 'ESH', NAME: 'Western Sahara', ADMIN: 'Western Sahara', owner: 'ESH', disputed: false, name_ru: 'Западная Сахара' },
         geometry: {
           type: 'Polygon',
           coordinates: [[
@@ -151,7 +151,7 @@ export class CountryLayer {
     if (!this.countries.has('CYN')) {
       const northernCyprus = {
         type: 'Feature',
-        properties: { ISO_A3: 'CYN', NAME: 'Northern Cyprus', ADMIN: 'Northern Cyprus', owner: 'CYN' },
+        properties: { ISO_A3: 'CYN', NAME: 'Northern Cyprus', ADMIN: 'Northern Cyprus', owner: 'CYN', name_ru: 'Северный Кипр' },
         geometry: {
           type: 'Polygon',
           coordinates: [[
@@ -172,7 +172,7 @@ export class CountryLayer {
     if (!this.countries.has('GAZA')) {
       const gazaStrip = {
         type: 'Feature',
-        properties: { ISO_A3: 'GAZA', NAME: 'Palestine', ADMIN: 'Palestine', owner: 'PSE' },
+        properties: { ISO_A3: 'GAZA', NAME: 'Palestine', ADMIN: 'Palestine', owner: 'PSE', name_ru: 'Палестина' },
         geometry: {
           type: 'Polygon',
           coordinates: [[
@@ -298,6 +298,7 @@ export class CountryLayer {
     if (!iso3) return;
 
     const name = props.NAME || props.ADMIN || props.name || props.name_ru || iso3;
+    const nameRu = props.name_ru || name;
     const geometry = feature.geometry;
 
     // Вычисляем центроид для подписи
@@ -307,6 +308,7 @@ export class CountryLayer {
     this.countries.set(iso3, {
       iso3,
       name,
+      nameRu,
       geometry,
       properties: props,
       centroid,
