@@ -25,7 +25,7 @@ export class CountryLayer {
       //   zoom <= 0.7  -> 70% заливки
       //   0.7..1.2     -> плавное затухание до 20%
       //   zoom >= 1.2  -> 20% (минимум)
-      fillOpacityLow: options.fillOpacityLow !== undefined ? options.fillOpacityLow : 0.70,
+      fillOpacityLow: options.fillOpacityLow !== undefined ? options.fillOpacityLow : 0.50,
       fillOpacityHigh: options.fillOpacityHigh !== undefined ? options.fillOpacityHigh : 0.20,
       fillFadeStartZoom: options.fillFadeStartZoom || 0.7,
       fillFadeEndZoom: options.fillFadeEndZoom || 1.2,
@@ -80,6 +80,10 @@ export class CountryLayer {
     return color;
   }
 
+  getCountryColor(iso3) {
+    return this._getCountryColor(iso3);
+  }
+
   async _loadData(url) {
     try {
       const response = await fetch(url);
@@ -120,11 +124,11 @@ export class CountryLayer {
       this._addCountry(somaliland);
     }
 
-    // Western Sahara (disputed territory) - boundaries from Natural Earth
+    // Western Sahara - boundaries from Natural Earth
     if (!this.countries.has('ESH')) {
       const westernSahara = {
         type: 'Feature',
-        properties: { ISO_A3: 'ESH', NAME: 'Western Sahara', ADMIN: 'Western Sahara', owner: 'ESH', disputed: true },
+        properties: { ISO_A3: 'ESH', NAME: 'Western Sahara', ADMIN: 'Western Sahara', owner: 'ESH', disputed: false },
         geometry: {
           type: 'Polygon',
           coordinates: [[
@@ -139,8 +143,8 @@ export class CountryLayer {
         }
       };
       this._addCountry(westernSahara);
-      // Mark as disputed
-      this.setDisputed('ESH', true, 0.7);
+      // No longer disputed
+      this.setDisputed('ESH', false, 0);
     }
 
     // Northern Cyprus (unrecognized state) - boundaries from Natural Earth
@@ -168,7 +172,7 @@ export class CountryLayer {
     if (!this.countries.has('GAZA')) {
       const gazaStrip = {
         type: 'Feature',
-        properties: { ISO_A3: 'GAZA', NAME: 'Gaza Strip', ADMIN: 'Gaza Strip', owner: 'GAZA' },
+        properties: { ISO_A3: 'GAZA', NAME: 'Palestine', ADMIN: 'Palestine', owner: 'PSE' },
         geometry: {
           type: 'Polygon',
           coordinates: [[
@@ -695,11 +699,12 @@ export class CountryLayer {
     ctx.lineWidth = this.style.borderWidth / zoom;
     
     if (isHovered || isSelected) {
-      // Ховер/выбор — яркая заливка
-      ctx.fillStyle = this.style.hoverFillColor;
+      // Заливка не меняется — обычная заливка страны
+      ctx.fillStyle = fillColor;
       ctx.fill(path);
-      ctx.strokeStyle = this.style.hoverStrokeColor;
-      ctx.lineWidth = this.style.hoverStrokeWidth / zoom;
+      // Границы становятся очень яркими
+      ctx.strokeStyle = '#ffff00';
+      ctx.lineWidth = (this.style.hoverStrokeWidth * 1.5) / zoom;
       ctx.stroke(path);
     } else if (isDisputed) {
       // Оспариваемая территория — пульсирующая граница
@@ -723,11 +728,11 @@ export class CountryLayer {
   }
 
   // Прозрачность заливки стран в зависимости от зума:
-  // zoom <= 0.7 -> 70%, 0.7..1.2 -> плавно к 20%, zoom >= 1.2 -> 20%
+  // zoom <= 0.7 -> 60%, 0.7..1.2 -> плавно к 20%, zoom >= 1.2 -> 20%
   _computeFillOpacity(zoom) {
     const start = this.style.fillFadeStartZoom; // 0.7
     const end = this.style.fillFadeEndZoom;      // 1.2
-    const low = this.style.fillOpacityLow;       // 0.70
+    const low = this.style.fillOpacityLow;       // 0.50
     const high = this.style.fillOpacityHigh;     // 0.20
     if (zoom <= start) return low;
     if (zoom >= end) return high;
@@ -974,8 +979,8 @@ export class CountryLayer {
       { iso3: 'ESH', name: 'Western Sahara', coords: [[-8.79, 27.12], [-8.82, 27.66], [-8.67, 27.66], [-8.67, 27.59], [-8.68, 27.40], [-8.69, 25.88], [-11.97, 25.93], [-11.94, 23.37], [-12.87, 23.28], [-13.12, 22.77], [-12.93, 21.33], [-16.85, 21.33], [-17.06, 21.00], [-17.02, 21.42], [-17.00, 21.42], [-14.75, 21.50], [-14.63, 21.86], [-14.22, 22.31], [-13.89, 23.69], [-12.50, 24.77], [-12.03, 26.03], [-11.72, 26.10], [-11.39, 26.88], [-10.55, 26.99], [-10.19, 26.86], [-9.74, 26.86], [-9.41, 27.09], [-8.79, 27.12]] },
       // Northern Cyprus (unrecognized state)
       { iso3: 'CYN', name: 'Northern Cyprus', coords: [[32.73, 35.14], [32.80, 35.15], [32.95, 35.39], [33.67, 35.37], [34.58, 35.67], [33.90, 35.25], [33.97, 35.06], [33.87, 35.09], [33.68, 35.02], [33.53, 35.04], [33.48, 35.00], [33.46, 35.10], [33.38, 35.16], [33.19, 35.17], [32.92, 35.09], [32.73, 35.14]] },
-      // Gaza Strip (narrow slanted strip)
-      { iso3: 'GAZA', name: 'Gaza Strip', coords: [[34.255, 31.235], [34.286, 31.227], [34.320, 31.270], [34.390, 31.350], [34.460, 31.430], [34.525, 31.510], [34.550, 31.560], [34.490, 31.590], [34.450, 31.550], [34.395, 31.480], [34.340, 31.400], [34.295, 31.320], [34.265, 31.255], [34.255, 31.235]] },
+      // Palestine / Gaza Strip (narrow slanted strip, controlled by West Bank)
+      { iso3: 'GAZA', name: 'Palestine', owner: 'PSE', coords: [[34.255, 31.235], [34.286, 31.227], [34.320, 31.270], [34.390, 31.350], [34.460, 31.430], [34.525, 31.510], [34.550, 31.560], [34.490, 31.590], [34.450, 31.550], [34.395, 31.480], [34.340, 31.400], [34.295, 31.320], [34.265, 31.255], [34.255, 31.235]] },
       // Serbia (as FRY/Serbia and Montenegro ~2000, includes Kosovo)
       { iso3: 'SRB', name: 'Serbia', coords: [[20.87, 45.42], [21.48, 45.18], [21.56, 44.77], [22.15, 44.48], [22.46, 44.70], [22.71, 44.58], [22.47, 44.41], [22.66, 44.23], [22.41, 44.01], [22.50, 43.64], [22.99, 43.21], [22.60, 42.90], [22.44, 42.58], [22.55, 42.46], [22.38, 42.32], [21.92, 42.30], [21.58, 42.25], [21.54, 42.32], [21.66, 42.44], [21.78, 42.68], [21.63, 42.68], [21.44, 42.86], [21.27, 42.91], [21.14, 43.07], [20.96, 43.13], [20.81, 43.27], [20.64, 43.22], [20.50, 42.88], [20.26, 42.81], [20.34, 42.90], [19.96, 43.11], [19.63, 43.21], [19.48, 43.35], [19.22, 43.52], [19.45, 43.57], [19.60, 44.04], [19.12, 44.42], [19.37, 44.86], [19.01, 44.86], [19.39, 45.24], [19.07, 45.52], [18.83, 45.91], [19.60, 46.17], [20.22, 46.13], [20.76, 45.73], [20.87, 45.42]] },
       // Montenegro (part of FRY ~2000)

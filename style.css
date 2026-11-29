@@ -62,93 +62,6 @@ canvas {
   letter-spacing: 0.5px;
 }
 
-/* Панель информации о стране */
-.panel {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  width: 280px;
-  background: rgba(17, 18, 22, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 16px;
-  z-index: 100;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-}
-
-.panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.panel-header h3 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  color: #888;
-  font-size: 1.5rem;
-  cursor: pointer;
-  line-height: 1;
-  padding: 0 4px;
-}
-
-.close-btn:hover {
-  color: #fff;
-}
-
-.panel-content p {
-  margin: 8px 0;
-  font-size: 0.9rem;
-  color: #ccc;
-}
-
-.panel-content strong {
-  color: #fff;
-}
-
-.panel-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.panel-actions button {
-  flex: 1;
-  padding: 8px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #e8e8e8;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: background 0.2s, border-color 0.2s;
-}
-
-.panel-actions button:hover {
-  background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(255, 255, 255, 0.4);
-}
-
-.panel-actions button.secondary {
-  background: rgba(255, 150, 0, 0.15);
-  border-color: rgba(255, 150, 0, 0.4);
-}
-
-.panel-actions button.secondary:hover {
-  background: rgba(255, 150, 0, 0.3);
-  border-color: rgba(255, 150, 0, 0.6);
-}
-
 /* Подсказка при наведении */
 .tooltip {
   position: fixed;
@@ -293,7 +206,398 @@ canvas {
   color: #0b0c10;
 }
 
-/* Адаптивность для таймлайна */
+/* ===== Главное меню ===== */
+.menu-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 12, 16, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 500;
+  backdrop-filter: blur(6px);
+}
+
+.menu-overlay.hidden {
+  display: none;
+}
+
+/* Выбор страны —overlay прозрачный и НЕ перехватывает клики */
+#country-selection-overlay {
+  background: transparent;
+  backdrop-filter: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 20px;
+  z-index: 510;
+  pointer-events: none;
+}
+
+#country-selection-overlay.hidden {
+  display: none;
+}
+
+/* Панель с кнопками сама перехватывает клики */
+.selection-panel {
+  pointer-events: auto;
+}
+
+.menu-panel {
+  position: relative;
+  width: min(460px, 92vw);
+  max-height: 90vh;
+  background: rgba(17, 18, 22, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 40px 32px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  text-align: center;
+  overflow-y: auto;
+}
+
+.menu-title {
+  margin: 0 0 32px;
+  font-size: 2.6rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #e8e8e8;
+}
+
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.menu-btn {
+  width: 100%;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8e8e8;
+  font-family: 'Unbounded', system-ui, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.menu-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+  transform: translateX(4px);
+}
+
+.menu-btn:active {
+  transform: translateX(0);
+}
+
+.menu-footer {
+  margin-top: 32px;
+  font-size: 0.8rem;
+  color: #888;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+/* ===== Выбор страны на карте (справа сверху) ===== */
+.selection-panel {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  width: min(340px, 90vw);
+  max-height: 80vh;
+  background: rgba(17, 18, 22, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 24px 20px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  text-align: left;
+  overflow-y: auto;
+  z-index: 510;
+}
+
+.selection-hint {
+  margin: 0 0 16px;
+  font-size: 0.95rem;
+  color: #aaa;
+  line-height: 1.5;
+}
+
+.selection-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.confirm-btn {
+  width: auto;
+  min-width: 130px;
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.confirm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none !important;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.confirm-btn:disabled:hover {
+  transform: none;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.selection-info {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #4f9dff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: inline-block;
+}
+
+/* ===== Карта выбранной страны (выезжает слева) ===== */
+.country-card-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: min(340px, 92vw);
+  height: 100vh;
+  background: rgba(17, 18, 22, 0.98);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 8px 0 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  z-index: 600;
+  /* Выезжает слева */
+  transform: translateX(-100%);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.country-card-panel.visible {
+  transform: translateX(0);
+}
+
+.country-card-panel.hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.country-card-panel.visible {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.country-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.card-close-btn {
+  background: none;
+  border: none;
+  color: #888;
+  font-family: 'Unbounded', system-ui, sans-serif;
+  font-size: 0.9rem;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 6px;
+}
+
+.card-close-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.country-card-content {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 20px;
+  flex-shrink: 0;
+}
+
+.country-flag {
+  width: 72px;
+  height: 48px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.country-card-info h2 {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #e8e8e8;
+}
+
+.country-card-code {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: #4f9dff;
+  text-transform: uppercase;
+}
+
+.country-card-panel .confirm-btn {
+  width: auto;
+  min-width: 160px;
+  margin: 24px auto 0;
+  padding: 14px 28px;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  display: block;
+}
+
+.country-card-panel .confirm-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none !important;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.country-card-panel .confirm-btn:disabled:hover {
+  transform: none;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Подменю заголовок + кнопка назад */
+.menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.menu-header .menu-title {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.back-btn {
+  width: auto;
+  min-width: 110px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8e8e8;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* Список стран */
+.country-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.country-list::-webkit-scrollbar {
+  width: 8px;
+}
+.country-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+}
+
+.country-btn {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e8e8e8;
+  font-family: 'Unbounded', system-ui, sans-serif;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.country-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Список языков */
+.language-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lang-btn {
+  width: 100%;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8e8e8;
+  font-family: 'Unbounded', system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.lang-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.lang-btn.active {
+  border-color: #4f9dff;
+  background: rgba(79, 157, 255, 0.15);
+}
+
+/* Адаптив */
+@media (max-width: 480px) {
+  .menu-panel {
+    padding: 32px 20px;
+  }
+  .menu-title {
+    font-size: 2rem;
+  }
+}
+
+/* ===== Адаптивность для таймлайна ===== */
 @media (max-width: 480px) {
   .timeline-container {
     min-width: 0;

@@ -19,22 +19,57 @@
     </div>
   </div>
 
-  <!-- Панель информации о стране -->
-  <div class="panel" id="country-panel" style="display: none;">
-    <div class="panel-header">
-      <h3 id="country-name">Страна</h3>
-      <button class="close-btn" id="panel-close" aria-label="Закрыть">×</button>
-    </div>
-    <div class="panel-content">
-      <p><strong>Код:</strong> <span id="country-iso">—</span></p>
-      <p><strong>Владелец:</strong> <span id="country-owner">—</span></p>
-      <p><strong>Статус:</strong> <span id="country-status">—</span></p>
-      <div class="panel-actions">
-        <button id="btn-center">Центрировать</button>
-        <button id="btn-dispute" class="secondary">Отметить конфликт</button>
+  <!-- Главное меню -->
+  <div class="menu-overlay" id="menu-overlay">
+    <div class="menu-panel">
+      <h1 class="menu-title" data-i18n="title">Sovereign</h1>
+
+      <div class="menu-actions">
+        <button class="menu-btn" id="menu-start" data-i18n="start">Начать игру</button>
+        <button class="menu-btn" id="menu-load" data-i18n="load">Загрузить игру</button>
+        <button class="menu-btn" id="menu-language" data-i18n="language">Язык</button>
       </div>
+
+      <div class="menu-footer" data-i18n="version">v0.1.0</div>
     </div>
   </div>
+
+  <!-- Выбор страны на карте (подсказка сверху справа) -->
+  <div class="menu-overlay hidden" id="country-selection-overlay">
+    <div class="menu-panel selection-panel">
+      <h2 class="menu-title" data-i18n="select-country-on-map">Выберите страну</h2>
+      <p class="selection-hint" data-i18n="select-hint">Кликните левой кнопкой мыши по стране на карте.</p>
+      <button class="menu-btn back-btn" id="selection-back" data-i18n="back">Назад</button>
+    </div>
+  </div>
+
+  <!-- Панель выбранной страны (выезжает слева с анимацией) -->
+  <div class="country-card-panel hidden" id="country-card-panel">
+    <div class="country-card-header">
+      <button class="card-close-btn" id="card-deselect" data-i18n="deselect">Отмена</button>
+    </div>
+    <div class="country-card-content">
+      <div class="country-flag" id="country-card-flag"></div>
+      <div class="country-card-info">
+        <h2 id="card-country-name" data-i18n="no-country">—</h2>
+        <div class="country-card-code" id="card-country-code">—</div>
+      </div>
+    </div>
+    <button class="menu-btn confirm-btn" id="card-confirm" data-i18n="confirm" disabled>Подтвердить</button>
+  </div>
+
+  <!-- Выбор языка (подменю) -->
+  <div class="menu-overlay hidden" id="language-menu-overlay">
+    <div class="menu-panel language-panel">
+      <div class="menu-header">
+        <h2 class="menu-title" data-i18n="language">Язык</h2>
+        <button class="menu-btn back-btn" id="language-back" data-i18n="back">Назад</button>
+      </div>
+      <div class="language-list" id="language-list"></div>
+    </div>
+  </div>
+
+  <!-- Панель информации о стране -->
 
   <!-- Подсказка при наведении -->
   <div class="tooltip" id="tooltip" style="display: none;"></div>

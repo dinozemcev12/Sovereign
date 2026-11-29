@@ -11,7 +11,7 @@ export class Map {
     this.width = 0;
     this.height = 0;
 
-    // Географические границы текстуры (map.png: 23232×12000 — обрезан слева на 11.52°)
+    // Географические границы текстуры (map.jpg — обрезан слева на 11.52°)
     this.lonMin = -168.48;
     this.lonMax = 180;
     this.latMin = -90;
