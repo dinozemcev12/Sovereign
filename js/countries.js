@@ -21,12 +21,31 @@ export class CountryLayer {
       strokeColor: options.strokeColor || '#ffffff',
       strokeWidth: options.strokeWidth || 1.2,
       fillOpacity: options.fillOpacity || 0.15,
+      // Динамическая заливка в зависимости от зума:
+      //   zoom <= 0.7  -> 70% заливки
+      //   0.7..1.2     -> плавное затухание до 20%
+      //   zoom >= 1.2  -> 20% (минимум)
+      fillOpacityLow: options.fillOpacityLow !== undefined ? options.fillOpacityLow : 0.70,
+      fillOpacityHigh: options.fillOpacityHigh !== undefined ? options.fillOpacityHigh : 0.20,
+      fillFadeStartZoom: options.fillFadeStartZoom || 0.7,
+      fillFadeEndZoom: options.fillFadeEndZoom || 1.2,
       hoverFillColor: options.hoverFillColor || 'rgba(255, 255, 0, 0.3)',
       hoverStrokeColor: options.hoverStrokeColor || '#ffff00',
       hoverStrokeWidth: options.hoverStrokeWidth || 2.5,
+      borderColor: options.borderColor || 'rgba(255, 255, 255, 0.35)', // единый аккуратный цвет границ
+      borderWidth: options.borderWidth || 1.2,
       labelColor: options.labelColor || '#ffffff',
-      labelFont: options.labelFont || '11px sans-serif',
-      labelMinZoom: options.labelMinZoom || 0.25,
+      labelFont: options.labelFont || '28px "Unbounded", "Georgia", "Times New Roman", serif',
+      labelMinZoom: options.labelMinZoom || 0.09,  // Показывать с минимального зума (9%)
+      labelMaxZoom: options.labelMaxZoom || 0.6,    // Полностью скрыть при зуме > 60%
+      labelBlurStartZoom: options.labelBlurStartZoom || 0.5, // Начать размытие от 50%
+      labelMinArea: options.labelMinArea || 11000, // Скрывать названия стран меньше Коcово (~11,200 км²)
+      // Масштаб шрифта по площади (логарифмический)
+      labelFontBaseSize: options.labelFontBaseSize || 20,    // базовый размер для "средней" страны (px)
+      labelFontMaxSize: options.labelFontMaxSize || 80,      // максимум для гигантов (Россия, Канада)
+      labelFontMinSize: options.labelFontMinSize || 11,      // минимум для малых (но > labelMinArea)
+      labelAreaRefSmall: options.labelAreaRefSmall || 50000,   // эталон "малая страна" км² (~Хорватия, Коста-Рика)
+      labelAreaRefLarge: options.labelAreaRefLarge || 3000000, // эталон "огромная страна" км² (~Индия, Аргентина)
       showLabels: options.showLabels !== false,
       ...options.style
     };
@@ -67,6 +86,7 @@ export class CountryLayer {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const geojson = await response.json();
       this._processGeoJSON(geojson);
+      this._addExtraCountries(); // Добавляем Сомалиленд и Западную Сахару
       this.ready = true;
       this._invalidatePathCache();
       if (typeof this.onReady === 'function') this.onReady();
@@ -76,6 +96,149 @@ export class CountryLayer {
       this._createFallbackData();
       this.ready = true;
       if (typeof this.onReady === 'function') this.onReady();
+    }
+  }
+
+  _addExtraCountries() {
+    // Somaliland (unrecognized state) - boundaries from Natural Earth
+    if (!this.countries.has('SML')) {
+      const somaliland = {
+        type: 'Feature',
+        properties: { ISO_A3: 'SML', NAME: 'Somaliland', ADMIN: 'Somaliland', owner: 'SML' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            [48.93813, 9.451749], [48.486736, 8.837626], [47.78942, 8.003], [46.948328, 7.996877],
+            [43.67875, 9.18358], [43.296975, 9.540477], [42.92812, 10.02194], [42.55876, 10.57258],
+            [42.776852, 10.926879], [43.145305, 11.46204], [43.47066, 11.27771], [43.666668, 10.864169],
+            [44.117804, 10.445538], [44.614259, 10.442205], [45.556941, 10.698029], [46.645401, 10.816549],
+            [47.525658, 11.127228], [48.021596, 11.193064], [48.378784, 11.375482], [48.948206, 11.410622],
+            [48.942005, 11.394266], [48.938491, 10.982327], [48.938233, 9.9735], [48.93813, 9.451749]
+          ]]
+        }
+      };
+      this._addCountry(somaliland);
+    }
+
+    // Western Sahara (disputed territory) - boundaries from Natural Earth
+    if (!this.countries.has('ESH')) {
+      const westernSahara = {
+        type: 'Feature',
+        properties: { ISO_A3: 'ESH', NAME: 'Western Sahara', ADMIN: 'Western Sahara', owner: 'ESH', disputed: true },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            [-8.794884, 27.120696], [-8.817828, 27.656426], [-8.66559, 27.656426], [-8.665124, 27.589479],
+            [-8.6844, 27.395744], [-8.687294, 25.881056], [-11.969419, 25.933353], [-11.937224, 23.374594],
+            [-12.874222, 23.284832], [-13.118754, 22.77122], [-12.929102, 21.327071], [-16.845194, 21.333323],
+            [-17.063423, 20.999752], [-17.020428, 21.42231], [-17.002962, 21.420734], [-14.750955, 21.5006],
+            [-14.630833, 21.86094], [-14.221168, 22.310163], [-13.89111, 23.691009], [-12.500963, 24.770116],
+            [-12.030759, 26.030866], [-11.71822, 26.104092], [-11.392555, 26.883424], [-10.551263, 26.990808],
+            [-10.189424, 26.860945], [-9.735343, 26.860945], [-9.413037, 27.088476], [-8.794884, 27.120696]
+          ]]
+        }
+      };
+      this._addCountry(westernSahara);
+      // Mark as disputed
+      this.setDisputed('ESH', true, 0.7);
+    }
+
+    // Northern Cyprus (unrecognized state) - boundaries from Natural Earth
+    if (!this.countries.has('CYN')) {
+      const northernCyprus = {
+        type: 'Feature',
+        properties: { ISO_A3: 'CYN', NAME: 'Northern Cyprus', ADMIN: 'Northern Cyprus', owner: 'CYN' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            [32.73178, 35.140026], [32.802474, 35.145504], [32.946961, 35.386703],
+            [33.667227, 35.373216], [34.576474, 35.671596], [33.900804, 35.245756],
+            [33.973617, 35.058506], [33.86644, 35.093595], [33.675392, 35.017863],
+            [33.525685, 35.038688], [33.475817, 35.000345], [33.455922, 35.101424],
+            [33.383833, 35.162712], [33.190977, 35.173125], [32.919572, 35.087833],
+            [32.73178, 35.140026]
+          ]]
+        }
+      };
+      this._addCountry(northernCyprus);
+    }
+
+    // Gaza Strip - narrow slanted strip (41 km long, 6-12 km wide), real crossing coords:
+    // Rafah (SW) 34.258,31.245 | Kerem Shalom (SE) 34.286,31.227 | Erez (N) 34.546,31.559
+    if (!this.countries.has('GAZA')) {
+      const gazaStrip = {
+        type: 'Feature',
+        properties: { ISO_A3: 'GAZA', NAME: 'Gaza Strip', ADMIN: 'Gaza Strip', owner: 'GAZA' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            // South border (Egypt): Rafah -> Kerem Shalom
+            [34.255, 31.235], [34.270, 31.231], [34.286, 31.227],
+            // East border (Israel / Green Line): SE -> NE (Kerem Shalom -> Erez)
+            [34.320, 31.270], [34.355, 31.310], [34.390, 31.350], [34.425, 31.390],
+            [34.460, 31.430], [34.495, 31.470], [34.525, 31.510], [34.545, 31.545],
+            [34.550, 31.560],
+            // North border (Israel): Erez -> north tip of coast
+            [34.535, 31.570], [34.515, 31.578], [34.500, 31.585], [34.490, 31.590],
+            // Mediterranean coast (west): north -> south back to Rafah
+            [34.475, 31.575], [34.450, 31.550], [34.425, 31.520], [34.395, 31.480],
+            [34.365, 31.440], [34.340, 31.400], [34.315, 31.360], [34.295, 31.320],
+            [34.275, 31.280], [34.265, 31.255], [34.255, 31.235]
+          ]]
+        }
+      };
+      this._addCountry(gazaStrip);
+    }
+
+    // Serbia (as Federal Republic of Yugoslavia / Serbia and Montenegro ~2000)
+    // Includes Kosovo (which declared independence only in 2008)
+    if (!this.countries.has('SRB')) {
+      const serbia = {
+        type: 'Feature',
+        properties: { ISO_A3: 'SRB', NAME: 'Serbia', ADMIN: 'Serbia', owner: 'SRB' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            [20.874313, 45.416375], [21.483526, 45.18117], [21.562023, 44.768947],
+            [22.145088, 44.478422], [22.459022, 44.702517], [22.705726, 44.578003],
+            [22.474008, 44.409228], [22.65715, 44.234923], [22.410446, 44.008063],
+            [22.500157, 43.642814], [22.986019, 43.211161], [22.604801, 42.898519],
+            [22.436595, 42.580321], [22.545012, 42.461362], [22.380526, 42.32026],
+            [21.91708, 42.30364], [21.576636, 42.245224], [21.54332, 42.32025],
+            [21.66292, 42.43922], [21.77505, 42.6827], [21.63302, 42.67717],
+            [21.43866, 42.86255], [21.27421, 42.90959], [21.143395, 43.068685],
+            [20.95651, 43.13094], [20.81448, 43.27205], [20.63508, 43.21671],
+            [20.49679, 42.88469], [20.25758, 42.81275], [20.3398, 42.89852],
+            [19.95857, 43.10604], [19.63, 43.21378], [19.48389, 43.35229],
+            [19.21852, 43.52384], [19.454, 43.5681], [19.59976, 44.03847],
+            [19.11761, 44.42307], [19.36803, 44.863], [19.00548, 44.86023],
+            [19.390476, 45.236516], [19.072769, 45.521511], [18.82982, 45.90888],
+            [19.596045, 46.17173], [20.220192, 46.127469], [20.762175, 45.734573],
+            [20.874313, 45.416375]
+          ]]
+        }
+      };
+      this._addCountry(serbia);
+    }
+
+    // Montenegro (part of FRY / Serbia and Montenegro in 2000)
+    if (!this.countries.has('MNE')) {
+      const montenegro = {
+        type: 'Feature',
+        properties: { ISO_A3: 'MNE', NAME: 'Montenegro', ADMIN: 'Montenegro', owner: 'MNE' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            [19.801613, 42.500093], [19.738051, 42.688247], [19.30449, 42.19574],
+            [19.37177, 41.87755], [19.16246, 41.95502], [18.88214, 42.28151],
+            [18.45, 42.48], [18.56, 42.65], [18.70648, 43.20011],
+            [19.03165, 43.43253], [19.21852, 43.52384], [19.48389, 43.35229],
+            [19.63, 43.21378], [19.95857, 43.10604], [20.3398, 42.89852],
+            [20.25758, 42.81275], [20.0707, 42.58863], [19.801613, 42.500093]
+          ]]
+        }
+      };
+      this._addCountry(montenegro);
     }
   }
 
@@ -123,16 +286,121 @@ export class CountryLayer {
   }
 
   _computeCentroid(geometry) {
-    if (!geometry) return { x: 0, y: 0 };
+    if (!geometry) return { x: this.map.width / 2, y: this.map.height / 2 };
     
-    let x = 0, y = 0, count = 0;
-    const coords = this._getAllCoordinates(geometry);
-    for (const [lon, lat] of coords) {
-      x += this._lonToX(lon);
-      y += this._latToY(lat);
-      count++;
+    // Для MultiPolygon берём самый большой полигон по площади
+    const polygons = this._getPolygons(geometry);
+    if (polygons.length === 0) return { x: this.map.width / 2, y: this.map.height / 2 };
+    
+    // Находим полигон с наибольшей площадью
+    let largestPoly = polygons[0];
+    let maxArea = 0;
+    for (const poly of polygons) {
+      const area = this._polygonArea(poly);
+      if (area > maxArea) {
+        maxArea = area;
+        largestPoly = poly;
+      }
     }
-    return count > 0 ? { x: x / count, y: y / count } : { x: this.map.width / 2, y: this.map.height / 2 };
+    
+    // Вычисляем истинный центроид полигона (формула Гаусса)
+    const centroid = this._polygonCentroid(largestPoly);
+    
+    // Проверяем, находится ли центроид внутри полигона
+    // Если нет (вогнутый полигон), ищем точку внутри
+    if (!this._pointInPolygon(centroid.x, centroid.y, largestPoly)) {
+      return this._findInteriorPoint(largestPoly);
+    }
+    
+    return centroid;
+  }
+
+  _getPolygons(geometry) {
+    const polygons = [];
+    const addCoords = (geom) => {
+      if (!geom) return;
+      if (geom.type === 'Polygon') {
+        polygons.push(geom.coordinates[0]); // внешнее кольцо
+      } else if (geom.type === 'MultiPolygon') {
+        for (const poly of geom.coordinates) {
+          polygons.push(poly[0]); // внешнее кольцо каждого полигона
+        }
+      } else if (geom.type === 'GeometryCollection') {
+        for (const g of geom.geometries) addCoords(g);
+      }
+    };
+    addCoords(geometry);
+    return polygons.map(ring => this._projectCoords(ring));
+  }
+
+  _polygonArea(polygon) {
+    // Формула шнурка (Shoelace formula)
+    let area = 0;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      area += (polygon[j][0] - polygon[i][0]) * (polygon[j][1] + polygon[i][1]);
+    }
+    return Math.abs(area) / 2;
+  }
+
+  _polygonCentroid(polygon) {
+    // Центроид полигона (формула Гаусса)
+    let cx = 0, cy = 0;
+    let area = 0;
+    
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const xi = polygon[i][0], yi = polygon[i][1];
+      const xj = polygon[j][0], yj = polygon[j][1];
+      const cross = xi * yj - xj * yi;
+      area += cross;
+      cx += (xi + xj) * cross;
+      cy += (yi + yj) * cross;
+    }
+    
+    area *= 0.5;
+    if (Math.abs(area) < 1e-10) {
+      // Вырожденный полигон - возвращаем среднее
+      let x = 0, y = 0;
+      for (const [px, py] of polygon) {
+        x += px; y += py;
+      }
+      return { x: x / polygon.length, y: y / polygon.length };
+    }
+    
+    cx /= (6 * area);
+    cy /= (6 * area);
+    return { x: cx, y: cy };
+  }
+
+  _findInteriorPoint(polygon) {
+    // Берём центроид bounding box'а и проверяем, внутри ли он
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y] of polygon) {
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+    
+    // Пробуем центр bbox
+    let testX = (minX + maxX) / 2;
+    let testY = (minY + maxY) / 2;
+    
+    if (this._pointInPolygon(testX, testY, polygon)) {
+      return { x: testX, y: testY };
+    }
+    
+    // Если центр bbox снаружи, делаем поиск по сетке
+    const steps = 10;
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; j <= steps; j++) {
+        const x = minX + (maxX - minX) * i / steps;
+        const y = minY + (maxY - minY) * j / steps;
+        if (this._pointInPolygon(x, y, polygon)) {
+          return { x, y };
+        }
+      }
+    }
+    
+    // Фоллбэк: берём первую вершину полигона
+    return { x: polygon[0][0], y: polygon[0][1] };
   }
 
   _getAllCoordinates(geometry) {
@@ -191,6 +459,7 @@ export class CountryLayer {
 
   _invalidatePathCache() {
     this.pathCache.clear();
+    this._areaCache.clear();
   }
 
   _getOrCreatePath(iso3) {
@@ -367,8 +636,8 @@ export class CountryLayer {
       this._drawCountry(ctx, country, zoom);
     }
 
-    // Подписи (только при достаточном зуме)
-    if (zoom >= this.style.labelMinZoom) {
+    // Подписи (показывать при зуме < 60%, размывать от 50% до 60%)
+    if (zoom < this.style.labelMaxZoom) {
       this._drawLabels(ctx, zoom);
     }
 
@@ -386,10 +655,13 @@ export class CountryLayer {
 
     // Цвет страны (детерминированный по ISO коду)
     const countryColor = this._getCountryColor(country.iso3);
-    const fillColor = this._hexToRgba(countryColor, this.style.fillOpacity);
-    const strokeColor = this._hexToRgba(countryColor, 0.8);
+    // Заливка зависит от зума: 70% при малом, плавно до 20% при приближении
+    const fillColor = this._hexToRgba(countryColor, this._computeFillOpacity(zoom));
     
-    ctx.lineWidth = this.style.strokeWidth / zoom;
+    // Единый аккуратный цвет границ для всех стран
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = this.style.borderWidth / zoom;
     
     if (isHovered || isSelected) {
       // Ховер/выбор — яркая заливка
@@ -402,7 +674,7 @@ export class CountryLayer {
       // Оспариваемая территория — пульсирующая граница
       const alpha = 0.3 + 0.4 * intensity * (0.5 + 0.5 * Math.sin(Date.now() / 200));
       ctx.strokeStyle = `rgba(255, 100, 0, ${alpha})`;
-      ctx.lineWidth = (this.style.strokeWidth * (1 + intensity)) / zoom;
+      ctx.lineWidth = (this.style.borderWidth * (1 + intensity)) / zoom;
       ctx.setLineDash([5 / zoom, 5 / zoom]);
       ctx.stroke(path);
       ctx.setLineDash([]);
@@ -411,12 +683,25 @@ export class CountryLayer {
       ctx.fillStyle = `rgba(255, 100, 0, ${0.08 * intensity})`;
       ctx.fill(path);
     } else {
-      // Обычная страна — свой цвет
+      // Обычная страна — заливка своим цветом, граница единым цветом
       ctx.fillStyle = fillColor;
       ctx.fill(path);
-      ctx.strokeStyle = strokeColor;
+      ctx.strokeStyle = this.style.borderColor;
       ctx.stroke(path);
     }
+  }
+
+  // Прозрачность заливки стран в зависимости от зума:
+  // zoom <= 0.7 -> 70%, 0.7..1.2 -> плавно к 20%, zoom >= 1.2 -> 20%
+  _computeFillOpacity(zoom) {
+    const start = this.style.fillFadeStartZoom; // 0.7
+    const end = this.style.fillFadeEndZoom;      // 1.2
+    const low = this.style.fillOpacityLow;       // 0.70
+    const high = this.style.fillOpacityHigh;     // 0.20
+    if (zoom <= start) return low;
+    if (zoom >= end) return high;
+    const t = (zoom - start) / (end - start);
+    return low + (high - low) * t;
   }
 
   // HSL -> RGBA
@@ -455,13 +740,41 @@ export class CountryLayer {
   _drawLabels(ctx, zoom) {
     if (!this.style.showLabels) return;
     
-    ctx.font = this.style.labelFont;
+    // Вычисляем прозрачность и размытие в зависимости от зума
+    // zoom < 0.5 (50%) - полностью видимые
+    // 0.5 <= zoom < 0.6 - плавное затухание и размытие
+    // zoom >= 0.6 - не рисуются (проверка выше)
+    let labelOpacity = 1;
+    let labelBlur = 0;
+    
+    const blurStart = this.style.labelBlurStartZoom; // 0.5
+    const blurEnd = this.style.labelMaxZoom;          // 0.6
+    
+    if (zoom >= blurStart) {
+      // Прогресс размытия от 0 до 1
+      const progress = Math.min(1, (zoom - blurStart) / (blurEnd - blurStart));
+      // Плавное затухание (ease out)
+      labelOpacity = 1 - progress * progress;
+      // Размытие растет
+      labelBlur = progress * 8; // максимум 8px размытия
+    }
+    
     ctx.fillStyle = this.style.labelColor;
+    ctx.globalAlpha = labelOpacity;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Вычисляем примерный размер текста для фильтрации
-    const textHeight = parseInt(this.style.labelFont) / zoom;
+    // Параметры масштабирования шрифта по площади (логарифмический)
+    const baseSize = this.style.labelFontBaseSize;
+    const maxSize = this.style.labelFontMaxSize;
+    const minSize = this.style.labelFontMinSize;
+    const areaSmall = this.style.labelAreaRefSmall;
+    const areaLarge = this.style.labelAreaRefLarge;
+    // лог-шкала: log10(areaSmall) -> baseSize, log10(areaLarge) -> maxSize
+    const logSmall = Math.log10(areaSmall);
+    const logLarge = Math.log10(areaLarge);
+    const logRange = logLarge - logSmall;
+    const sizeRange = maxSize - baseSize;
     
     for (const [iso3, label] of this.labels) {
       const country = this.countries.get(iso3);
@@ -471,24 +784,84 @@ export class CountryLayer {
       if (!path) continue;
 
       // Фильтруем: не рисуем подписи для мелких стран при низком зуме
-      // Используем bounding box пути
       const bbox = this._getPathBBox(path);
       if (bbox) {
         const screenWidth = (bbox.maxX - bbox.minX) * zoom;
         const screenHeight = (bbox.maxY - bbox.minY) * zoom;
-        // Не подписываем если страна меньше 60 пикселей на экране
         if (Math.max(screenWidth, screenHeight) < 60) continue;
       }
 
-      // Тень для читаемости
+      // Фильтр по реальной площади
+      const areaKm2 = this._getCountryAreaKm2(iso3);
+      if (areaKm2 < this.style.labelMinArea) continue;
+
+      // Размер шрифта по площади (логарифмическая шкала)
+      // < areaSmall: minSize, areaSmall: baseSize, areaLarge: maxSize
+      let fontSize;
+      if (areaKm2 <= areaSmall) {
+        fontSize = minSize;
+      } else if (areaKm2 >= areaLarge) {
+        fontSize = maxSize;
+      } else {
+        const logArea = Math.log10(areaKm2);
+        const t = (logArea - logSmall) / logRange; // 0..1 между areaSmall и areaLarge
+        fontSize = baseSize + t * (maxSize - baseSize);
+      }
+      
+      // Ограничиваем максимальный размер экранным размером страны
+      if (bbox) {
+        const screenWidth = (bbox.maxX - bbox.minX) * zoom;
+        const screenHeight = (bbox.maxY - bbox.minY) * zoom;
+        const maxFontByScreen = Math.min(screenWidth, screenHeight) * 0.6; // не шире 60% страны
+        if (fontSize / zoom > maxFontByScreen) {
+          fontSize = maxFontByScreen * zoom;
+        }
+      }
+
+      ctx.font = `${fontSize}px "Unbounded", "Georgia", "Times New Roman", serif`;
+      
+      // Тень для читаемости + размытие при зуме > 50%
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.8)';
-      ctx.shadowBlur = 2 / zoom;
+      ctx.shadowBlur = (2 + labelBlur) / zoom;
       ctx.shadowOffsetX = 1 / zoom;
       ctx.shadowOffsetY = 1 / zoom;
       ctx.fillText(label.name, label.x, label.y);
       ctx.restore();
     }
+    
+    ctx.globalAlpha = 1; // Сбрасываем прозрачность
+  }
+
+  // Кэш площадей стран
+  _areaCache = new Map();
+
+  _getCountryAreaKm2(iso3) {
+    if (this._areaCache.has(iso3)) return this._areaCache.get(iso3);
+    
+    const country = this.countries.get(iso3);
+    if (!country || !country.geometry) return 0;
+    
+    // Считаем площадь через shoelace formula в deg^2, потом переводим в km^2
+    const coords = this._getAllCoordinates(country.geometry);
+    if (coords.length < 3) return 0;
+    
+    let areaDeg2 = 0;
+    for (let i = 0, j = coords.length - 1; i < coords.length; j = i++) {
+      areaDeg2 += coords[j][0] * coords[i][1] - coords[i][0] * coords[j][1];
+    }
+    areaDeg2 = Math.abs(areaDeg2) / 2;
+    
+    // Перевод deg^2 в km^2 (приближенно, для широты центроида)
+    const centroidLat = country.centroid ? this.map.latToY(country.centroid.y) : 0;
+    // Ищем реальную широту через центроид
+    const centerLat = country.centroid ? (this.map.latMax - (country.centroid.y / this.map.height) * (this.map.latMax - this.map.latMin)) : 0;
+    const kmPerLat = 110.9;
+    const kmPerLon = 111.32 * Math.cos(centerLat * Math.PI / 180);
+    
+    const areaKm2 = areaDeg2 * kmPerLat * kmPerLon;
+    this._areaCache.set(iso3, areaKm2);
+    return areaKm2;
   }
 
   _getPathBBox(path) {
@@ -512,13 +885,25 @@ export class CountryLayer {
     console.warn('Используются fallback-данные стран');
     // Создаём несколько крупных стран как прямоугольники для теста
     const testCountries = [
-      { iso3: 'RUS', name: 'Россия', coords: [[30, 70], [180, 70], [180, 40], [30, 40], [30, 70]] },
-      { iso3: 'USA', name: 'США', coords: [[-130, 50], [-60, 50], [-60, 25], [-130, 25], [-130, 50]] },
-      { iso3: 'CHN', name: 'Китай', coords: [[75, 55], [135, 55], [135, 18], [75, 18], [75, 55]] },
-      { iso3: 'CAN', name: 'Канада', coords: [[-140, 83], [-50, 83], [-50, 42], [-140, 42], [-140, 83]] },
-      { iso3: 'BRA', name: 'Бразилия', coords: [[-75, 6], [-35, 6], [-35, -34], [-75, -34], [-75, 6]] },
-      { iso3: 'AUS', name: 'Австралия', coords: [[112, -10], [154, -10], [154, -44], [112, -44], [112, -10]] },
-      { iso3: 'IND', name: 'Индия', coords: [[68, 37], [98, 37], [98, 7], [68, 7], [68, 37]] },
+      { iso3: 'RUS', name: 'Russia', coords: [[30, 70], [180, 70], [180, 40], [30, 40], [30, 70]] },
+      { iso3: 'USA', name: 'United States', coords: [[-130, 50], [-60, 50], [-60, 25], [-130, 25], [-130, 50]] },
+      { iso3: 'CHN', name: 'China', coords: [[75, 55], [135, 55], [135, 18], [75, 18], [75, 55]] },
+      { iso3: 'CAN', name: 'Canada', coords: [[-140, 83], [-50, 83], [-50, 42], [-140, 42], [-140, 83]] },
+      { iso3: 'BRA', name: 'Brazil', coords: [[-75, 6], [-35, 6], [-35, -34], [-75, -34], [-75, 6]] },
+      { iso3: 'AUS', name: 'Australia', coords: [[112, -10], [154, -10], [154, -44], [112, -44], [112, -10]] },
+      { iso3: 'IND', name: 'India', coords: [[68, 37], [98, 37], [98, 7], [68, 7], [68, 37]] },
+      // Somaliland (unrecognized state)
+      { iso3: 'SML', name: 'Somaliland', coords: [[48.94, 9.45], [48.49, 8.84], [47.79, 8.00], [46.95, 8.00], [43.68, 9.18], [43.30, 9.54], [42.93, 10.02], [42.56, 10.57], [42.78, 10.93], [43.15, 11.46], [43.47, 11.28], [43.67, 10.86], [44.12, 10.45], [44.61, 10.44], [45.56, 10.70], [46.65, 10.82], [47.53, 11.13], [48.02, 11.19], [48.38, 11.38], [48.95, 11.41], [48.94, 11.39], [48.94, 10.98], [48.94, 9.97], [48.94, 9.45]] },
+      // Western Sahara (disputed territory)
+      { iso3: 'ESH', name: 'Western Sahara', coords: [[-8.79, 27.12], [-8.82, 27.66], [-8.67, 27.66], [-8.67, 27.59], [-8.68, 27.40], [-8.69, 25.88], [-11.97, 25.93], [-11.94, 23.37], [-12.87, 23.28], [-13.12, 22.77], [-12.93, 21.33], [-16.85, 21.33], [-17.06, 21.00], [-17.02, 21.42], [-17.00, 21.42], [-14.75, 21.50], [-14.63, 21.86], [-14.22, 22.31], [-13.89, 23.69], [-12.50, 24.77], [-12.03, 26.03], [-11.72, 26.10], [-11.39, 26.88], [-10.55, 26.99], [-10.19, 26.86], [-9.74, 26.86], [-9.41, 27.09], [-8.79, 27.12]] },
+      // Northern Cyprus (unrecognized state)
+      { iso3: 'CYN', name: 'Northern Cyprus', coords: [[32.73, 35.14], [32.80, 35.15], [32.95, 35.39], [33.67, 35.37], [34.58, 35.67], [33.90, 35.25], [33.97, 35.06], [33.87, 35.09], [33.68, 35.02], [33.53, 35.04], [33.48, 35.00], [33.46, 35.10], [33.38, 35.16], [33.19, 35.17], [32.92, 35.09], [32.73, 35.14]] },
+      // Gaza Strip (narrow slanted strip)
+      { iso3: 'GAZA', name: 'Gaza Strip', coords: [[34.255, 31.235], [34.286, 31.227], [34.320, 31.270], [34.390, 31.350], [34.460, 31.430], [34.525, 31.510], [34.550, 31.560], [34.490, 31.590], [34.450, 31.550], [34.395, 31.480], [34.340, 31.400], [34.295, 31.320], [34.265, 31.255], [34.255, 31.235]] },
+      // Serbia (as FRY/Serbia and Montenegro ~2000, includes Kosovo)
+      { iso3: 'SRB', name: 'Serbia', coords: [[20.87, 45.42], [21.48, 45.18], [21.56, 44.77], [22.15, 44.48], [22.46, 44.70], [22.71, 44.58], [22.47, 44.41], [22.66, 44.23], [22.41, 44.01], [22.50, 43.64], [22.99, 43.21], [22.60, 42.90], [22.44, 42.58], [22.55, 42.46], [22.38, 42.32], [21.92, 42.30], [21.58, 42.25], [21.54, 42.32], [21.66, 42.44], [21.78, 42.68], [21.63, 42.68], [21.44, 42.86], [21.27, 42.91], [21.14, 43.07], [20.96, 43.13], [20.81, 43.27], [20.64, 43.22], [20.50, 42.88], [20.26, 42.81], [20.34, 42.90], [19.96, 43.11], [19.63, 43.21], [19.48, 43.35], [19.22, 43.52], [19.45, 43.57], [19.60, 44.04], [19.12, 44.42], [19.37, 44.86], [19.01, 44.86], [19.39, 45.24], [19.07, 45.52], [18.83, 45.91], [19.60, 46.17], [20.22, 46.13], [20.76, 45.73], [20.87, 45.42]] },
+      // Montenegro (part of FRY ~2000)
+      { iso3: 'MNE', name: 'Montenegro', coords: [[19.80, 42.50], [19.74, 42.69], [19.30, 42.20], [19.37, 41.88], [19.16, 41.96], [18.88, 42.28], [18.45, 42.48], [18.56, 42.65], [18.71, 43.20], [19.03, 43.43], [19.22, 43.52], [19.48, 43.35], [19.63, 43.21], [19.96, 43.11], [20.34, 42.90], [20.26, 42.81], [20.07, 42.59], [19.80, 42.50]] },
     ];
 
     for (const c of testCountries) {

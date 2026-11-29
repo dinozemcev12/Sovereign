@@ -233,7 +233,7 @@ export class Map {
     ctx.stroke();
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.font = `bold ${12 / this.zoom}px sans-serif`;
+    ctx.font = `bold ${12 / this.zoom}px "Unbounded", sans-serif`;
     ctx.fillText(`0,0`, startX + 4, startY + 14 / this.zoom);
 
     ctx.restore();
