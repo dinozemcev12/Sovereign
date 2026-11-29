@@ -26,7 +26,7 @@ export class CountryLayer {
       //   0.7..1.2     -> плавное затухание до 20%
       //   zoom >= 1.2  -> 20% (минимум)
       fillOpacityLow: options.fillOpacityLow !== undefined ? options.fillOpacityLow : 0.50,
-      fillOpacityHigh: options.fillOpacityHigh !== undefined ? options.fillOpacityHigh : 0.20,
+      fillOpacityHigh: options.fillOpacityHigh !== undefined ? options.fillOpacityHigh : 0.30,
       fillFadeStartZoom: options.fillFadeStartZoom || 0.7,
       fillFadeEndZoom: options.fillFadeEndZoom || 1.2,
       hoverFillColor: options.hoverFillColor || 'rgba(255, 255, 0, 0.3)',
@@ -728,12 +728,12 @@ export class CountryLayer {
   }
 
   // Прозрачность заливки стран в зависимости от зума:
-  // zoom <= 0.7 -> 60%, 0.7..1.2 -> плавно к 20%, zoom >= 1.2 -> 20%
+  // zoom <= 0.7 -> 60%, 0.7..1.2 -> плавно к 30%, zoom >= 1.2 -> 30%
   _computeFillOpacity(zoom) {
     const start = this.style.fillFadeStartZoom; // 0.7
     const end = this.style.fillFadeEndZoom;      // 1.2
     const low = this.style.fillOpacityLow;       // 0.50
-    const high = this.style.fillOpacityHigh;     // 0.20
+    const high = this.style.fillOpacityHigh;     // 0.30
     if (zoom <= start) return low;
     if (zoom >= end) return high;
     const t = (zoom - start) / (end - start);
