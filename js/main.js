@@ -2,6 +2,7 @@
  * Точка входа. ES-модуль, подключается как <script type="module">.
  */
 import { Game } from './game.js';
+import { Timeline } from './timeline.js';
 
 const canvas = document.getElementById('game');
 const loader = document.getElementById('loader');
@@ -19,6 +20,9 @@ const game = new Game(canvas, {
   onReady: () => {
     loader.style.display = 'none';
     // document.getElementById('stat-size').textContent = '24000 × 12000';
+    
+    // Инициализируем и запускаем таймлайн после загрузки игры
+    initTimeline();
   },
   onCountrySelect: (country) => {
     selectedCountry = country;
@@ -28,6 +32,31 @@ const game = new Game(canvas, {
 
 // Для отладки в консоли
 window.game = game;
+
+// Таймлайн
+let timeline = null;
+
+function initTimeline() {
+  timeline = new Timeline({
+    onTimeChange: (date) => {
+      // Здесь можно добавить логику обновления игры при смене времени
+      // Например: game.updateDate(date);
+      window.currentGameDate = date;
+    },
+    onSpeedChange: (speed) => {
+      console.log(`Скорость изменена: ${speed}×`);
+    },
+    onPauseChange: (paused) => {
+      console.log(paused ? 'Пауза' : 'Продолжение');
+    }
+  });
+  
+  // Запускаем таймлайн
+  timeline.start();
+  
+  // Экспортим для отладки
+  window.timeline = timeline;
+}
 
 // Обновление панели информации
 function updateCountryPanel(country) {

@@ -165,5 +165,157 @@ canvas {
   white-space: nowrap;
 }
 
+/* Таймлайн */
+.timeline {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 150;
+  pointer-events: none;
+}
+
+.timeline-container {
+  pointer-events: auto;
+  background: rgba(17, 18, 22, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px 12px 0 0;
+  padding: 12px 20px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 320px;
+}
+
+.timeline-date {
+  font-family: 'Unbounded', monospace;
+  font-size: 1rem;
+  font-weight: 500;
+  color: #e8e8e8;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.timeline-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.timeline-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(79, 157, 255, 0.5);
+  border-radius: 8px;
+  background: rgba(79, 157, 255, 0.15);
+  color: #e8e8e8;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-label {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.timeline-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: scale(1.05);
+}
+
+.timeline-btn:active {
+  transform: scale(0.98);
+}
+
+.timeline-btn .btn-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.timeline-btn.paused .icon-pause {
+  display: none;
+}
+
+.timeline-btn.paused .icon-play {
+  display: inline-block;
+}
+
+.timeline-speed {
+  display: flex;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 8px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.speed-btn {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #aaa;
+  font-family: 'Unbounded', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.speed-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.speed-btn.active {
+  background: #4f9dff;
+  color: #0b0c10;
+  box-shadow: 0 2px 8px rgba(79, 157, 255, 0.4);
+}
+
+.speed-btn.active:hover {
+  background: #6ab0ff;
+  color: #0b0c10;
+}
+
+/* Адаптивность для таймлайна */
+@media (max-width: 480px) {
+  .timeline-container {
+    min-width: 0;
+    width: 100vw;
+    border-radius: 0;
+    padding: 10px 12px;
+  }
+  
+  .timeline-date {
+    font-size: 0.9rem;
+  }
+  
+  .timeline-btn {
+    width: 40px;
+    height: 40px;
+  }
+  
+  .speed-btn {
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+}
+
 
 

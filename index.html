@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
 
@@ -39,6 +39,27 @@
   <!-- Подсказка при наведении -->
   <div class="tooltip" id="tooltip" style="display: none;"></div>
 
-  <script type="module" src="js/main.js"></script>
+  <!-- Таймлайн -->
+  <div class="timeline" id="timeline">
+    <div class="timeline-container">
+      <div class="timeline-date" id="timeline-date">1 января 2000, 00:00</div>
+      <div class="timeline-controls">
+        <button class="timeline-btn" id="timeline-pause" aria-label="Пауза" title="Пауза (Пробел)">
+          <svg class="btn-icon icon-pause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          <svg class="btn-icon icon-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none"><polygon points="5,3 19,12 5,21"/></svg>
+          <span class="btn-label" id="timeline-pause-label">Пауза</span>
+        </button>
+        <div class="timeline-speed" id="timeline-speed">
+          <button class="speed-btn active" data-speed="1" title="1× — 1 сек = 1 час">1×</button>
+          <button class="speed-btn" data-speed="2" title="2× — 1 сек = 2 часа">2×</button>
+          <button class="speed-btn" data-speed="3" title="3× — 1 сек = 3 часа">3×</button>
+          <button class="speed-btn" data-speed="4" title="4× — 1 сек = 4 часа">4×</button>
+          <button class="speed-btn" data-speed="5" title="5× — 0.1 сек = 1 час (10 ч/с)">5×</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>
