@@ -3,8 +3,9 @@
  * ES-модуль.
  */
 import { Input } from './input.js';
-import { Map } from './map.js';
+import { WorldMap } from './map.js';
 import { CountryLayer } from './countries.js';
+import { CitiesLayer } from './cities.js';
 
 export class Game {
   constructor(canvas, options = {}) {
@@ -13,12 +14,30 @@ export class Game {
 
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.input = new Input(canvas);
-    this.map = new Map(options.mapTexture || 'map.png');
+    this.map = new WorldMap(options.map || {});
     this.countries = new CountryLayer(this.map, this.canvas, this.ctx, {
       dataUrl: options.countriesData || 'data/countries_2000.geojson',
       language: options.language || 'en',
       onReady: () => {
         console.log('CountryLayer готов');
+      }
+    });
+    this.cities = new CitiesLayer(this.map, this.canvas, this.ctx, {
+      dataUrl: options.citiesData || 'data/cities.geojson',
+      language: options.language || 'en',
+      // Показывать больше городов: меньше мин. радиус, понижен порог для подписей
+      style: {
+        minRadius: 0.8,
+        maxRadius: 5,
+        popMin: 50000,
+        popMax: 10000000,
+        labelMinPop: 100000,
+        labelMinZoom: 0.25,
+        labelFadeStartZoom: 0.15,
+        capitalStarRadius: 4,
+      },
+      onReady: () => {
+        console.log('CitiesLayer готов');
       }
     });
 
@@ -27,6 +46,9 @@ export class Game {
       this.map._clampCamera();
       if (this.countries.ready) {
         this.countries.reproject();
+      }
+      if (this.cities.ready) {
+        // CitiesLayer не требует репроекции (координаты уже в проекции карты)
       }
       if (typeof this.options.onReady === 'function') this.options.onReady();
     };
@@ -130,5 +152,6 @@ export class Game {
 
     this.map.draw(ctx);
     this.countries.draw(ctx);
+    this.cities.draw(ctx);
   }
 }

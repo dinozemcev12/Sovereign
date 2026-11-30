@@ -11,8 +11,16 @@ const tooltip = document.getElementById('tooltip');
 let selectedCountry = null;
 
 const game = new Game(canvas, {
-  mapTexture: 'map.jpg',
+  map: {
+    tilesUrl: 'tiles',
+    worldWidth: 28800,
+    worldHeight: 14400,
+    resolutionScale: 3,
+    tileSize: 2160,
+    maxLevel: 6,
+  },
   countriesData: 'data/countries_2000_proper.geojson',
+  citiesData: 'data/cities_expanded.geojson',
   language: localStorage.getItem('sovereign_lang') || 'ru',
   onReady: () => {
     loader.style.display = 'none';
@@ -313,6 +321,9 @@ const i18n = {
     if (game && game.countries) {
       game.countries.setLanguage(lang);
     }
+    if (game && game.cities) {
+      game.cities.setLanguage(lang);
+    }
   },
   apply() {
     document.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -568,6 +579,7 @@ function addPoliticalPointsToAllCountries() {
 
 // Tooltip при наведении
 let lastTooltipCountry = null;
+let lastTooltipCity = null;
 canvas.addEventListener('mousemove', (e) => {
   if (!game.countries.ready) return;
   
@@ -578,7 +590,8 @@ canvas.addEventListener('mousemove', (e) => {
   const country = game.countries.getCountryAt(x, y);
   
   if (country && !selectedCountry) {
-    // Показываем tooltip если страна сменилась
+    // Показываем tooltip страны
+    lastTooltipCity = null;
     if (lastTooltipCountry !== country.iso3) {
       lastTooltipCountry = country.iso3;
       tooltip.textContent = getCountryName(country);
@@ -586,13 +599,34 @@ canvas.addEventListener('mousemove', (e) => {
       tooltip.style.top = (e.clientY + 12) + 'px';
       tooltip.style.display = 'block';
     } else {
-      // Обновляем позицию
       tooltip.style.left = (e.clientX + 12) + 'px';
       tooltip.style.top = (e.clientY + 12) + 'px';
     }
-  } else if (!country) {
+  } else {
     lastTooltipCountry = null;
-    tooltip.style.display = 'none';
+    // Проверяем города только если нет страны под курсором
+    if (game.cities && game.cities.ready) {
+      const city = game.cities.getCityAt(x, y);
+      if (city && !selectedCountry) {
+        if (lastTooltipCity !== city.id) {
+          lastTooltipCity = city.id;
+          const popStr = city.population ? city.population.toLocaleString('ru-RU') : '?';
+          const capitalMark = city.isCapital ? ' ⭐' : '';
+          tooltip.textContent = `${city.name} (${popStr} чел.)${capitalMark}`;
+          tooltip.style.left = (e.clientX + 12) + 'px';
+          tooltip.style.top = (e.clientY + 12) + 'px';
+          tooltip.style.display = 'block';
+        } else {
+          tooltip.style.left = (e.clientX + 12) + 'px';
+          tooltip.style.top = (e.clientY + 12) + 'px';
+        }
+      } else {
+        lastTooltipCity = null;
+        tooltip.style.display = 'none';
+      }
+    } else {
+      tooltip.style.display = 'none';
+    }
   }
 });
 
