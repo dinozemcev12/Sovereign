@@ -62,6 +62,17 @@ canvas {
   to { transform: rotate(360deg); }
 }
 
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
 #loader-text {
   font-size: 1rem;
   letter-spacing: 0.5px;
@@ -81,6 +92,65 @@ canvas {
   backdrop-filter: blur(8px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   white-space: nowrap;
+}
+
+/* Казна (справа сверху) */
+.treasury-panel {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 150;
+  pointer-events: none;
+}
+
+.treasury-content {
+  pointer-events: auto;
+  background: rgba(17, 18, 22, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 12px 20px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 200px;
+  text-align: right;
+}
+
+.treasury-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.treasury-label {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: #888;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.treasury-value {
+  font-family: 'Unbounded', monospace;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #e8e8e8;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.treasury-value.income-positive {
+  color: #4ade80;
+}
+
+.treasury-value.income-negative {
+  color: #f87171;
 }
 
 /* Верхняя панель страны (слева сверху) */
@@ -632,6 +702,540 @@ canvas {
   margin-top: 2px;
 }
 
+/* Флаг в верхней панели - делаем кликабельным */
+.top-panel-flag {
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.top-panel-flag:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 16px rgba(79, 157, 255, 0.4);
+}
+
+/* ===== Меню страны (выезжает слева) ===== */
+.country-menu-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: min(420px, 95vw);
+  height: 100vh;
+  background: rgba(17, 18, 22, 0.98);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 8px 0 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  z-index: 650;
+  /* Выезжает слева */
+  transform: translateX(-100%);
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.country-menu-panel.visible {
+  transform: translateX(0);
+}
+
+.country-menu-panel.hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.country-menu-panel.visible {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.country-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.country-menu-header .menu-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.country-menu-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Вкладки */
+.menu-tabs {
+  display: flex;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 8px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.menu-tab {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #aaa;
+  font-family: 'Unbounded', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.menu-tab:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.menu-tab.active {
+  background: #4f9dff;
+  color: #0b0c10;
+  box-shadow: 0 2px 8px rgba(79, 157, 255, 0.4);
+}
+
+.menu-tab-panel {
+  display: none;
+  flex-direction: column;
+  gap: 20px;
+  animation: fadeIn 0.2s ease;
+}
+
+.menu-tab-panel.active {
+  display: flex;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Секция лидера */
+.leader-section {
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+}
+
+.leader-portrait {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(79, 157, 255, 0.2), rgba(79, 157, 255, 0.05));
+  border: 2px solid rgba(79, 157, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.leader-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.leader-placeholder {
+  font-size: 32px;
+  opacity: 0.5;
+}
+
+.leader-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.leader-info h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #e8e8e8;
+}
+
+.leader-info p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #888;
+}
+
+.leader-stats {
+  display: flex;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.leader-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.leader-stat-label {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: #888;
+  text-transform: uppercase;
+}
+
+.leader-stat-value {
+  font-family: 'Unbounded', monospace;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #4f9dff;
+}
+
+/* Политический курс */
+.political-course-section h4,
+.party-support-section h4,
+.politics-section h4,
+.laws-category h4 {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #888;
+  text-transform: uppercase;
+}
+
+.course-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.course-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.course-bar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.course-bar-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #e8e8e8;
+}
+
+.course-bar-value {
+  font-family: 'Unbounded', monospace;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #4f9dff;
+}
+
+.course-bar-track {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.course-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+  background: linear-gradient(90deg, #4f9dff, #6ab0ff);
+}
+
+/* Поддержка партий */
+.party-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.party-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.party-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.party-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.party-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.party-color {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.party-name-text {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #e8e8e8;
+}
+
+.party-percentage {
+  font-family: 'Unbounded', monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #4f9dff;
+}
+
+.party-bar-track {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.party-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+/* Политика */
+.government-info {
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+
+#government-type-text {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  color: #e8e8e8;
+}
+
+.ideology-tag {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #0b0c10;
+  background: #4f9dff;
+  border-radius: 4px;
+}
+
+.reform-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reform-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.reform-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.reform-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reform-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #e8e8e8;
+}
+
+.reform-desc {
+  font-size: 0.75rem;
+  color: #888;
+}
+
+.reform-status {
+  padding: 4px 10px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  border-radius: 4px;
+}
+
+.reform-status.active {
+  background: rgba(74, 222, 128, 0.2);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.3);
+}
+
+.reform-status.inactive {
+  background: rgba(255, 255, 255, 0.1);
+  color: #888;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Законы */
+.laws-category {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.law-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.law-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.law-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.law-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.law-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #e8e8e8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.law-desc {
+  font-size: 0.75rem;
+  color: #888;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.law-select {
+  padding: 6px 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid rgba(79, 157, 255, 0.3);
+  border-radius: 6px;
+  background: rgba(79, 157, 255, 0.1);
+  color: #4f9dff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.law-select:hover {
+  background: rgba(79, 157, 255, 0.2);
+  border-color: #4f9dff;
+}
+
+.law-select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.law-select.active {
+  background: #4f9dff;
+  color: #0b0c10;
+  border-color: #4f9dff;
+}
+
+/* Адаптивность для меню страны */
+@media (max-width: 480px) {
+  .country-menu-panel {
+    width: 100vw;
+    left: 0;
+    right: 0;
+  }
+  
+  .country-menu-content {
+    padding: 16px;
+  }
+  
+  .leader-section {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  
+  .leader-info {
+    align-items: center;
+  }
+  
+  .leader-stats {
+    justify-content: center;
+  }
+  
+  .menu-tab {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
+}
+
 /* Подменю заголовок + кнопка назад */
 .menu-header {
   display: flex;
@@ -747,12 +1351,32 @@ canvas {
     right: 0;
   }
   
+  .treasury-panel {
+    top: 0;
+    right: 0;
+    left: 0;
+  }
+  
   .top-panel-content {
     min-width: 0;
     width: 100vw;
     border-radius: 0;
     padding: 10px 12px;
     gap: 12px;
+  }
+  
+  .treasury-content {
+    min-width: 0;
+    width: 100vw;
+    border-radius: 0;
+    padding: 8px 12px;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  
+  .treasury-row {
+    gap: 8px;
   }
   
   .top-panel-flag {
@@ -769,6 +1393,14 @@ canvas {
   }
   
   .stat-value {
+    font-size: 0.85rem;
+  }
+  
+  .treasury-label {
+    font-size: 0.6rem;
+  }
+  
+  .treasury-value {
     font-size: 0.85rem;
   }
   

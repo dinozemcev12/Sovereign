@@ -104,6 +104,45 @@ const countryStatsCache = new Map();
 // Кэш текущих полит. очков (изменяются во времени)
 const countryPoliticalPointsCache = new Map();
 
+// Кэзны стран (доллары)
+const countryTreasuryCache = new Map();
+
+// Ежедневный доход стран
+const countryDailyIncomeCache = new Map();
+
+function getTreasury(iso3) {
+  if (!countryTreasuryCache.has(iso3)) {
+    // Стартовая казна: 100 млн - 1 млрд в зависимости от страны
+    const stats = getCountryStats(iso3, null);
+    const baseTreasury = stats ? 100000000 + (stats.manpower / 1000) * 50000 : 100000000;
+    countryTreasuryCache.set(iso3, Math.floor(baseTreasury));
+  }
+  return countryTreasuryCache.get(iso3);
+}
+
+function setTreasury(iso3, value) {
+  countryTreasuryCache.set(iso3, Math.max(0, Math.floor(value)));
+}
+
+function addTreasury(iso3, amount) {
+  const current = getTreasury(iso3);
+  setTreasury(iso3, current + amount);
+}
+
+function getDailyIncome(iso3) {
+  if (!countryDailyIncomeCache.has(iso3)) {
+    const stats = getCountryStats(iso3, null);
+    // Базовый доход: 1-5 млн в день в зависимости от призывного ресурса и стабильности
+    const baseIncome = stats ? Math.floor((stats.manpower / 1000) * 100 * (stats.stability / 100)) : 1000000;
+    countryDailyIncomeCache.set(iso3, Math.max(100000, baseIncome));
+  }
+  return countryDailyIncomeCache.get(iso3);
+}
+
+function formatMoney(amount) {
+  return '$' + Math.floor(amount).toLocaleString('ru-RU');
+}
+
 function getCurrentPoliticalPoints(iso3) {
   if (!countryPoliticalPointsCache.has(iso3)) {
     const stats = getCountryStats(iso3, null);
@@ -160,6 +199,189 @@ function generateCountryStats(iso3, countryData) {
   };
 }
 
+// ===== Данные для меню страны =====
+
+// Лидеры стран (детерминированные по ISO3)
+const LEADER_DATA = {
+  RUS: { name: 'Владимир Путин', title: 'Президент', popularity: 72, loyalty: 85, portrait: '' },
+  USA: { name: 'Джо Байден', title: 'Президент', popularity: 42, loyalty: 60, portrait: '' },
+  CHN: { name: 'Си Цзиньпин', title: 'Председатель КНР', popularity: 78, loyalty: 92, portrait: '' },
+  GBR: { name: 'Риши Сунак', title: 'Премьер-министр', popularity: 35, loyalty: 55, portrait: '' },
+  FRA: { name: 'Эммануэль Макрон', title: 'Президент', popularity: 38, loyalty: 58, portrait: '' },
+  DEU: { name: 'Олаф Шольц', title: 'Канцлер', popularity: 40, loyalty: 62, portrait: '' },
+  JPN: { name: 'Фумио Кисида', title: 'Премьер-министр', popularity: 33, loyalty: 52, portrait: '' },
+  IND: { name: 'Нарендра Моди', title: 'Премьер-министр', popularity: 68, loyalty: 78, portrait: '' },
+  BRA: { name: 'Лула да Сильва', title: 'Президент', popularity: 48, loyalty: 65, portrait: '' },
+  CAN: { name: 'Джастин Трюдо', title: 'Премьер-министр', popularity: 36, loyalty: 55, portrait: '' },
+  AUS: { name: 'Энтони Албанизи', title: 'Премьер-министр', popularity: 45, loyalty: 60, portrait: '' },
+  // Остальные - генерируются процедурно
+};
+
+function getLeaderData(iso3) {
+  if (LEADER_DATA[iso3]) return LEADER_DATA[iso3];
+  
+  // Процедурная генерация для остальных стран
+  let hash = 0;
+  for (let i = 0; i < iso3.length; i++) {
+    hash = ((hash << 5) - hash) + iso3.charCodeAt(i);
+    hash |= 0;
+  }
+  
+  const firstNames = ['Александр', 'Михаил', 'Дмитрий', 'Сергей', 'Андрей', 'Алексей', 'Владимир', 'Николай', 'Иван', 'Павел'];
+  const lastNames = ['Иванов', 'Петров', 'Сидоров', 'Смирнов', 'Кузнецов', 'Попов', 'Соколов', 'Лебедев', 'Козлов', 'Новиков'];
+  const titles = ['Президент', 'Премьер-министр', 'Король', 'Канцлер', 'Вождь', 'Глава государства'];
+  
+  return {
+    name: `${firstNames[Math.abs(hash) % firstNames.length]} ${lastNames[Math.abs(hash * 3) % lastNames.length]}`,
+    title: titles[Math.abs(hash * 7) % titles.length],
+    popularity: 30 + (Math.abs(hash * 11) % 50), // 30-80%
+    loyalty: 40 + (Math.abs(hash * 13) % 50),   // 40-90%
+    portrait: ''
+  };
+}
+
+// Политический курс (оси: авторитаризм-демократия, левые-правые, милитаризм-пацифизм, глобализм-национализм)
+const POLITICAL_AXES = [
+  { id: 'authority', label: 'Авторитаризм ↔ Демократия', left: 'Авторитаризм', right: 'Демократия' },
+  { id: 'economy', label: 'Левые ↔ Правые (экономика)', left: 'Левые (социализм)', right: 'Правые (капитализм)' },
+  { id: 'military', label: 'Милитаризм ↔ Пацифизм', left: 'Милитаризм', right: 'Пацифизм' },
+  { id: 'globalism', label: 'Глобализм ↔ Национализм', left: 'Глобализм', right: 'Национализм' },
+];
+
+function getPoliticalCourse(iso3) {
+  let hash = 0;
+  for (let i = 0; i < iso3.length; i++) {
+    hash = ((hash << 5) - hash) + iso3.charCodeAt(i);
+    hash |= 0;
+  }
+  
+  return {
+    authority: -100 + (Math.abs(hash) % 201),      // -100 to 100
+    economy: -100 + (Math.abs(hash * 3) % 201),    // -100 to 100
+    military: -100 + (Math.abs(hash * 7) % 201),   // -100 to 100
+    globalism: -100 + (Math.abs(hash * 11) % 201)  // -100 to 100
+  };
+}
+
+// Партии
+const PARTY_TEMPLATES = [
+  { name: 'Коммунистическая партия', ideology: 'Коммунизм', color: '#CC0000', baseSupport: 15 },
+  { name: 'Социалистическая партия', ideology: 'Социализм', color: '#FF0000', baseSupport: 12 },
+  { name: 'Социал-демократы', ideology: 'Социал-демократия', color: '#E60000', baseSupport: 18 },
+  { name: 'Либеральная партия', ideology: 'Либерализм', color: '#FFD700', baseSupport: 14 },
+  { name: 'Консервативная партия', ideology: 'Консервативизм', color: '#0033A0', baseSupport: 16 },
+  { name: 'Националистическая партия', ideology: 'Национализм', color: '#000000', baseSupport: 10 },
+  { name: 'Зелёные', ideology: 'Экологизм', color: '#00A000', baseSupport: 8 },
+  { name: 'Либертарианцы', ideology: 'Либертарианство', color: '#FFD700', baseSupport: 5 },
+];
+
+function getParties(iso3) {
+  let hash = 0;
+  for (let i = 0; i < iso3.length; i++) {
+    hash = ((hash << 5) - hash) + iso3.charCodeAt(i);
+    hash |= 0;
+  }
+  
+  // Выбираем 4-6 партий для страны
+  const partyCount = 4 + (Math.abs(hash) % 3);
+  const shuffled = [...PARTY_TEMPLATES].sort(() => 0.5 - Math.random());
+  const selected = shuffled.slice(0, partyCount);
+  
+  // Распределяем поддержку
+  let remaining = 100;
+  return selected.map((party, i) => {
+    let support;
+    if (i === selected.length - 1) {
+      support = remaining;
+    } else {
+      const max = remaining - (selected.length - i - 1) * 5;
+      support = Math.floor(5 + Math.random() * Math.max(5, max - 5));
+      remaining -= support;
+    }
+    return { ...party, support: Math.max(1, support) };
+  }).sort((a, b) => b.support - a.support);
+}
+
+// Типы правительств
+const GOVERNMENT_TYPES = [
+  { type: 'Президентская республика', ideologies: ['Либерализм', 'Консервативизм', 'Национализм'] },
+  { type: 'Парламентская республика', ideologies: ['Социал-демократия', 'Либерализм', 'Консервативизм'] },
+  { type: 'Конституционная монархия', ideologies: ['Консервативизм', 'Либерализм', 'Традиционализм'] },
+  { type: 'Абсолютная монархия', ideologies: ['Традиционализм', 'Авторитаризм', 'Национализм'] },
+  { type: 'Одно партийная диктатура', ideologies: ['Коммунизм', 'Фашизм', 'Национализм'] },
+  { type: 'Военная хунта', ideologies: ['Милитаризм', 'Авторитаризм', 'Национализм'] },
+  { type: 'Теократия', ideologies: ['Фундаментализм', 'Традиционализм', 'Консервативизм'] },
+];
+
+function getGovernment(iso3) {
+  let hash = 0;
+  for (let i = 0; i < iso3.length; i++) {
+    hash = ((hash << 5) - hash) + iso3.charCodeAt(i);
+    hash |= 0;
+  }
+  
+  const gov = GOVERNMENT_TYPES[Math.abs(hash) % GOVERNMENT_TYPES.length];
+  const ideology = gov.ideologies[Math.abs(hash * 3) % gov.ideologies.length];
+  
+  return { type: gov.type, ideology };
+}
+
+// Реформы
+const REFORMS = [
+  { id: 'universal_suffrage', name: 'Всеобщее избирательное право', desc: 'Право голоса для всех взрослых граждан', category: 'political', cost: 100 },
+  { id: 'free_press', name: 'Свобода прессы', desc: 'Независимые СМИ без цензуры', category: 'political', cost: 150 },
+  { id: 'term_limits', name: 'Ограничение сроков власти', desc: 'Максимально 2 срока у власти', category: 'political', cost: 80 },
+  { id: 'judicial_independence', name: 'Независимый суд', desc: 'Судебная система не подвластна исполнительной власти', category: 'political', cost: 120 },
+  { id: 'anti_corruption', name: 'Антикоррупционные меры', desc: 'Прозрачность госрасходов и наказание за коррупцию', category: 'political', cost: 200 },
+  { id: 'decentralization', name: 'Децентрализация власти', desc: 'Передача полномочий регионам', category: 'political', cost: 100 },
+];
+
+function getCountryReforms(iso3) {
+  let hash = 0;
+  for (let i = 0; i < iso3.length; i++) {
+    hash = ((hash << 5) - hash) + iso3.charCodeAt(i);
+    hash |= 0;
+  }
+  
+  // Каждая страна имеет случайный набор принятых реформ
+  return REFORMS.map(reform => ({
+    ...reform,
+    active: (Math.abs(hash * (reform.id.charCodeAt(0) || 1)) % 100) < 40 // 40% шанс
+  }));
+}
+
+// Законы о людских ресурсах
+const MANPOWER_LAWS = [
+  { id: 'volunteer_only', name: 'Только волонтёры', desc: 'Армия формируется исключительно на добровольной основе', manpowerFactor: 0.5, stability: 5, ppCost: 0 },
+  { id: 'limited_conscription', name: 'Ограниченный призыв', desc: 'Призыв части призывников на срочную службу', manpowerFactor: 1.0, stability: 0, ppCost: 50 },
+  { id: 'full_conscription', name: 'Всеобщий призыв', desc: 'Обязательная воинская повинность для всех мужчин', manpowerFactor: 1.5, stability: -5, ppCost: 100 },
+  { id: 'extended_conscription', name: 'Продлённая служба', desc: 'Срок службы увеличен до 2-3 лет', manpowerFactor: 1.8, stability: -10, ppCost: 150 },
+  { id: 'total_mobilization', name: 'Тотальная мобилизация', desc: 'Мобилизация всех способных к службе, включая женщин', manpowerFactor: 2.5, stability: -20, ppCost: 300 },
+];
+
+// Экономические законы
+const ECONOMY_LAWS = [
+  { id: 'laissez_faire', name: 'Вольная экономика', desc: 'Минимальное гос. вмешательство, низкие налоги', gdpFactor: 1.1, stability: 5, ppCost: 0 },
+  { id: 'regulated_market', name: 'Регулируемый рынок', desc: 'Государство регулирует ключевые сектора', gdpFactor: 1.0, stability: 0, ppCost: 50 },
+  { id: 'state_capitalism', name: 'Госкапитализм', desc: 'Крупные предприятия в госсобственности', gdpFactor: 0.95, stability: 5, ppCost: 100 },
+  { id: 'planned_economy', name: 'Плановая экономика', desc: 'Государство планирует производство и цены', gdpFactor: 0.85, stability: 10, ppCost: 200 },
+  { id: 'war_economy', name: 'Военная экономика', desc: 'Экономика полностью переведена на военные рельсы', gdpFactor: 0.7, stability: -10, ppCost: 300 },
+];
+
+function getCountryLaws(iso3) {
+  let hash = 0;
+  for (let i = 0; i < iso3.length; i++) {
+    hash = ((hash << 5) - hash) + iso3.charCodeAt(i);
+    hash |= 0;
+  }
+  
+  // Случайный текущий закон для каждой категории
+  const manpowerLaw = MANPOWER_LAWS[Math.abs(hash) % MANPOWER_LAWS.length].id;
+  const economyLaw = ECONOMY_LAWS[Math.abs(hash * 3) % ECONOMY_LAWS.length].id;
+  
+  return { manpowerLaw, economyLaw };
+}
+
 // Вспомогательная функция для площади полигона (в градусах^2, примерно)
 function polygonArea(coords) {
   let area = 0;
@@ -210,6 +432,37 @@ function updateTopPanel(country) {
     stabEl.textContent = '—';
     wsEl.textContent = '—';
     mpEl.textContent = '—';
+  }
+  
+  // Обновляем казне
+  updateTreasuryPanel(country);
+}
+
+// Обновление панели казна
+function updateTreasuryPanel(country) {
+  const treasuryPanel = document.getElementById('treasury-panel');
+  const treasuryValueEl = document.getElementById('treasury-value');
+  const dailyIncomeEl = document.getElementById('daily-income');
+  
+  if (!country) {
+    treasuryPanel.classList.add('hidden');
+    return;
+  }
+  
+  treasuryPanel.classList.remove('hidden');
+  
+  const treasury = getTreasury(country.iso3);
+  const dailyIncome = getDailyIncome(country.iso3);
+  
+  treasuryValueEl.textContent = formatMoney(treasury);
+  dailyIncomeEl.textContent = '+' + formatMoney(dailyIncome);
+  dailyIncomeEl.className = 'treasury-value income-positive';
+}
+
+// Обновление казна для текущей выбранной страны (если панель открыта)
+function updateTreasuryPanelForCurrentCountry() {
+  if (selectedCountry) {
+    updateTreasuryPanel(selectedCountry);
   }
 }
 
@@ -289,6 +542,25 @@ const i18n = {
       'stability': 'Стабильность',
       'war-support': 'Поддержка',
       'manpower': 'Призывники',
+      'treasury': 'Казна',
+      'daily-income': 'Доход в день',
+      // Меню страны
+      'country-menu': 'Меню страны',
+      'close': 'Закрыть',
+      'tab-overview': 'Обзор',
+      'tab-politics': 'Политика',
+      'tab-laws': 'Законы',
+      'leader-title': 'Правитель',
+      'popularity': 'Популярность',
+      'loyalty': 'Лояльность',
+      'political-course': 'Политический курс',
+      'party-support': 'Поддержка партий',
+      'government-type': 'Тип правительства',
+      'political-reforms': 'Политические реформы',
+      'manpower-laws': 'Законы о людских ресурсах',
+      'economy-laws': 'Экономические законы',
+      'active': 'Активно',
+      'inactive': 'Неактивно',
     },
     en: {
       title: 'Sovereign',
@@ -307,6 +579,25 @@ const i18n = {
       'stability': 'Stability',
       'war-support': 'Support',
       'manpower': 'Manpower',
+      'treasury': 'Treasury',
+      'daily-income': 'Daily Income',
+      // Country menu
+      'country-menu': 'Country Menu',
+      'close': 'Close',
+      'tab-overview': 'Overview',
+      'tab-politics': 'Politics',
+      'tab-laws': 'Laws',
+      'leader-title': 'Leader',
+      'popularity': 'Popularity',
+      'loyalty': 'Loyalty',
+      'political-course': 'Political Course',
+      'party-support': 'Party Support',
+      'government-type': 'Government Type',
+      'political-reforms': 'Political Reforms',
+      'manpower-laws': 'Manpower Laws',
+      'economy-laws': 'Economy Laws',
+      'active': 'Active',
+      'inactive': 'Inactive',
     },
   },
   t(key, ...args) {
@@ -350,6 +641,14 @@ const cardStatWarSupportEl = document.getElementById('card-stat-war-support');
 const cardStatManpowerEl = document.getElementById('card-stat-manpower');
 const cardStatPPPerHourEl = document.getElementById('card-stat-pp-per-hour');
 
+// Элементы меню страны
+const countryMenuPanel = document.getElementById('country-menu-panel');
+const countryMenuCloseBtn = document.getElementById('country-menu-close');
+const countryMenuTabs = document.getElementById('country-menu-tabs');
+const tabOverview = document.getElementById('tab-overview');
+const tabPolitics = document.getElementById('tab-politics');
+const tabLaws = document.getElementById('tab-laws');
+
 // Языки
 const languages = [
   { code: 'ru', name: 'Русский' },
@@ -376,9 +675,10 @@ function showMainMenu() {
   countryCardPanel.classList.remove('visible');
   countryCardPanel.classList.add('hidden');
   languageOverlay.classList.add('hidden');
-  // Скрываем таймлайн и верхнюю панель
+  // Скрываем таймлайн, верхнюю панель и казне
   document.getElementById('timeline').classList.add('hidden');
   document.getElementById('country-top-panel').classList.add('hidden');
+  document.getElementById('treasury-panel').classList.add('hidden');
 }
 
 function hideAllMenus() {
@@ -387,6 +687,7 @@ function hideAllMenus() {
   countryCardPanel.classList.remove('visible');
   countryCardPanel.classList.add('hidden');
   languageOverlay.classList.add('hidden');
+  document.getElementById('treasury-panel').classList.add('hidden');
 }
 
 function showCountryCard(country) {
@@ -441,6 +742,252 @@ function hideCountryCard() {
   }, 350);
 }
 
+// ===== Меню страны =====
+let currentMenuTab = 'overview';
+
+function openCountryMenu() {
+  if (!selectedCountry) return;
+  
+  countryMenuPanel.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    countryMenuPanel.classList.add('visible');
+  });
+  renderCountryMenu();
+}
+
+function closeCountryMenu() {
+  countryMenuPanel.classList.remove('visible');
+  setTimeout(() => {
+    countryMenuPanel.classList.add('hidden');
+  }, 400);
+}
+
+function switchMenuTab(tabName) {
+  currentMenuTab = tabName;
+  
+  // Обновляем активные вкладки
+  document.querySelectorAll('.menu-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+  
+  // Обновляем панели
+  document.querySelectorAll('.menu-tab-panel').forEach(panel => {
+    panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+  });
+  
+  renderCountryMenu();
+}
+
+function renderCountryMenu() {
+  if (!selectedCountry) return;
+  
+  const iso3 = selectedCountry.iso3;
+  const leader = getLeaderData(iso3);
+  const course = getPoliticalCourse(iso3);
+  const parties = getParties(iso3);
+  const government = getGovernment(iso3);
+  const reforms = getCountryReforms(iso3);
+  const laws = getCountryLaws(iso3);
+  const stats = getCountryStats(iso3, null);
+  
+  // Заголовок
+  document.getElementById('country-menu-title').textContent = `${getCountryName(selectedCountry)} — ${i18n.t('country-menu')}`;
+  
+  if (currentMenuTab === 'overview') {
+    renderOverviewTab(leader, course, parties);
+  } else if (currentMenuTab === 'politics') {
+    renderPoliticsTab(government, reforms);
+  } else if (currentMenuTab === 'laws') {
+    renderLawsTab(laws, stats);
+  }
+}
+
+function renderOverviewTab(leader, course, parties) {
+  // Лидер
+  document.getElementById('leader-name').textContent = leader.name;
+  document.getElementById('leader-popularity').textContent = `${leader.popularity}%`;
+  document.getElementById('leader-loyalty').textContent = `${leader.loyalty}%`;
+  
+  // Портрет (пока плейсхолдер)
+  const portraitEl = document.getElementById('leader-portrait');
+  if (leader.portrait) {
+    portraitEl.innerHTML = `<img src="${leader.portrait}" alt="${leader.name}" loading="lazy">`;
+  } else {
+    portraitEl.innerHTML = '<div class="leader-placeholder">👤</div>';
+  }
+  
+  // Политический курс
+  const courseBarsEl = document.getElementById('political-course-bars');
+  courseBarsEl.innerHTML = POLITICAL_AXES.map(axis => {
+    const value = course[axis.id];
+    const percent = (value + 100) / 2; // -100..100 -> 0..100
+    const isLeft = value < 0;
+    const fillColor = isLeft ? '#f87171' : '#4ade80';
+    return `
+      <div class="course-bar">
+        <div class="course-bar-header">
+          <span class="course-bar-name">${axis.label}</span>
+          <span class="course-bar-value">${value > 0 ? '+' : ''}${value}</span>
+        </div>
+        <div class="course-bar-track">
+          <div class="course-bar-fill" style="width: ${percent}%; background: ${fillColor};"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 0.65rem; color: #888; text-transform: uppercase;">
+          <span>${axis.left}</span>
+          <span>${axis.right}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+  
+  // Поддержка партий
+  const partyListEl = document.getElementById('party-support-list');
+  partyListEl.innerHTML = parties.map(party => `
+    <div class="party-item">
+      <div class="party-header">
+        <div class="party-name">
+          <span class="party-color" style="background: ${party.color};"></span>
+          <span class="party-name-text">${party.name}</span>
+        </div>
+        <span class="party-percentage">${party.support}%</span>
+      </div>
+      <div class="party-bar-track">
+        <div class="party-bar-fill" style="width: ${party.support}%; background: ${party.color};"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderPoliticsTab(government, reforms) {
+  document.getElementById('government-type-text').textContent = government.type;
+  document.getElementById('government-ideology').textContent = government.ideology;
+  
+  const reformsListEl = document.getElementById('political-reforms-list');
+  reformsListEl.innerHTML = reforms.map(reform => `
+    <div class="reform-item">
+      <div class="reform-info">
+        <span class="reform-name">${reform.name}</span>
+        <span class="reform-desc">${reform.desc}</span>
+      </div>
+      <span class="reform-status ${reform.active ? 'active' : 'inactive'}">
+        ${reform.active ? i18n.t('active') : i18n.t('inactive')}
+      </span>
+    </div>
+  `).join('');
+}
+
+function renderLawsTab(laws, stats) {
+  // Законы о людских ресурсах
+  const manpowerLawsEl = document.getElementById('manpower-laws');
+  const currentMP = getCurrentPoliticalPoints(selectedCountry.iso3);
+  manpowerLawsEl.innerHTML = MANPOWER_LAWS.map(law => {
+    const isActive = laws.manpowerLaw === law.id;
+    const canAfford = currentMP >= law.ppCost;
+    return `
+      <div class="law-item">
+        <div class="law-info">
+          <span class="law-name">${law.name} ${isActive ? '✓' : ''}</span>
+          <span class="law-desc">${law.desc} | Призывной ресурс: ×${law.manpowerFactor} | Стабильность: ${law.stability >= 0 ? '+' : ''}${law.stability}%</span>
+        </div>
+        <button class="law-select ${isActive ? 'active' : ''}" 
+                data-law-type="manpower" 
+                data-law-id="${law.id}"
+                ${isActive || !canAfford ? 'disabled' : ''}
+                title="${isActive ? 'Текущий закон' : canAfford ? `Стоимость: ${law.ppCost} полит. очков` : `Недостаточно полит. очков (нужно ${law.ppCost})`}">
+          ${isActive ? i18n.t('active') : 'Принять'}
+        </button>
+      </div>
+    `;
+  }).join('');
+  
+  // Экономические законы
+  const economyLawsEl = document.getElementById('economy-laws');
+  economyLawsEl.innerHTML = ECONOMY_LAWS.map(law => {
+    const isActive = laws.economyLaw === law.id;
+    const canAfford = currentMP >= law.ppCost;
+    return `
+      <div class="law-item">
+        <div class="law-info">
+          <span class="law-name">${law.name} ${isActive ? '✓' : ''}</span>
+          <span class="law-desc">${law.desc} | ВВП: ×${law.gdpFactor} | Стабильность: ${law.stability >= 0 ? '+' : ''}${law.stability}%</span>
+        </div>
+        <button class="law-select ${isActive ? 'active' : ''}" 
+                data-law-type="economy" 
+                data-law-id="${law.id}"
+                ${isActive || !canAfford ? 'disabled' : ''}
+                title="${isActive ? 'Текущий закон' : canAfford ? `Стоимость: ${law.ppCost} полит. очков` : `Недостаточно полит. очков (нужно ${law.ppCost})`}">
+          ${isActive ? i18n.t('active') : 'Принять'}
+        </button>
+      </div>
+    `;
+  }).join('');
+  
+  // Добавляем обработчики для кнопок законов
+  document.querySelectorAll('.law-select:not(.active):not([disabled])').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const lawType = btn.dataset.lawType;
+      const lawId = btn.dataset.lawId;
+      enactLaw(lawType, lawId);
+    });
+  });
+}
+
+function enactLaw(lawType, lawId) {
+  if (!selectedCountry) return;
+  
+  const iso3 = selectedCountry.iso3;
+  const currentMP = getCurrentPoliticalPoints(iso3);
+  let law, cost;
+  
+  if (lawType === 'manpower') {
+    law = MANPOWER_LAWS.find(l => l.id === lawId);
+  } else {
+    law = ECONOMY_LAWS.find(l => l.id === lawId);
+  }
+  
+  if (!law || currentMP < law.ppCost) return;
+  
+  // Списываем полит. очки
+  setCurrentPoliticalPoints(iso3, currentMP - law.ppCost);
+  
+  // Применяем закон (в реальной игре здесь была бы логика применения эффектов)
+  // Для демо просто обновляем UI
+  renderCountryMenu();
+  updateTopPanelPoliticalPoints();
+  
+  // Показываем уведомление
+  showNotification(`${law.name} принят! (-${law.ppCost} полит. очков)`);
+}
+
+function showNotification(message) {
+  // Простое уведомление (можно заменить на красивый toast)
+  const notification = document.createElement('div');
+  notification.style.cssText = `
+    position: fixed;
+    bottom: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(17, 18, 22, 0.95);
+    border: 1px solid rgba(79, 157, 255, 0.5);
+    border-radius: 8px;
+    padding: 12px 24px;
+    color: #4ade80;
+    font-family: 'Unbounded', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 600;
+    z-index: 1000;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    animation: slideUp 0.3s ease;
+  `;
+  notification.textContent = message;
+  document.body.appendChild(notification);
+  
+  setTimeout(() => {
+    notification.style.animation = 'slideUp 0.3s ease reverse';
+    setTimeout(() => notification.remove(), 300);
+  }, 3000);
+}
+
 function showCountrySelection() {
   menuOverlay.classList.add('hidden');
   countrySelectionOverlay.classList.remove('hidden');
@@ -458,9 +1005,10 @@ function confirmCountrySelection() {
   hideAllMenus();
   isCountrySelectionMode = false;
 
-  // Показываем таймлайн и верхнюю панель
+  // Показываем таймлайн, верхнюю панель и казне
   document.getElementById('timeline').classList.remove('hidden');
   document.getElementById('country-top-panel').classList.remove('hidden');
+  document.getElementById('treasury-panel').classList.remove('hidden');
 
   if (selectedCountryForStart) {
     game.countries.selectedCountry = selectedCountryForStart.iso3;
@@ -489,9 +1037,10 @@ document.getElementById('menu-load').addEventListener('click', () => {
       hideAllMenus();
       game.start();
       initTimeline();
-      // Показываем таймлайн и верхнюю панель при загрузке
+      // Показываем таймлайн, верхнюю панель и казне при загрузке
       document.getElementById('timeline').classList.remove('hidden');
       document.getElementById('country-top-panel').classList.remove('hidden');
+      document.getElementById('treasury-panel').classList.remove('hidden');
     }
   } else {
     alert('Сохранений не найдено.');
@@ -517,6 +1066,17 @@ document.getElementById('card-deselect').addEventListener('click', () => {
 cardConfirmBtn.addEventListener('click', confirmCountrySelection);
 
 document.getElementById('language-back').addEventListener('click', showMainMenu);
+
+// Обработчики меню страны
+document.getElementById('top-panel-flag').addEventListener('click', openCountryMenu);
+countryMenuCloseBtn.addEventListener('click', closeCountryMenu);
+
+countryMenuTabs.addEventListener('click', (e) => {
+  const tabBtn = e.target.closest('.menu-tab');
+  if (tabBtn) {
+    switchMenuTab(tabBtn.dataset.tab);
+  }
+});
 
 // Применить язык при загрузке
 i18n.apply();
@@ -574,7 +1134,17 @@ function addPoliticalPointsToAllCountries() {
     if (stats && stats.politicalPointsPerHour > 0) {
       addPoliticalPoints(iso3, stats.politicalPointsPerHour);
     }
+    
+    // Добавляем ежедневный доход в казну (раз в 24 игровых часа)
+    const currentHour = Math.floor(window.currentGameDate?.getTime() / 3600000) || 0;
+    if (currentHour % 24 === 0) {
+      const dailyIncome = getDailyIncome(iso3);
+      addTreasury(iso3, dailyIncome);
+    }
   }
+  
+  // Обновляем отображение казны для текущей страны
+  updateTreasuryPanelForCurrentCountry();
 }
 
 // Tooltip при наведении

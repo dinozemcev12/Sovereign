@@ -81,6 +81,88 @@
     <button class="menu-btn confirm-btn" id="card-confirm" data-i18n="confirm" disabled>Подтвердить</button>
   </div>
 
+  <!-- Меню страны (выезжает слева с анимацией) -->
+  <div class="country-menu-panel hidden" id="country-menu-panel">
+    <div class="country-menu-header">
+      <h2 class="menu-title" id="country-menu-title" data-i18n="country-menu">Меню страны</h2>
+      <button class="card-close-btn" id="country-menu-close" data-i18n="close">Закрыть</button>
+    </div>
+    <div class="country-menu-content">
+      <!-- Вкладки -->
+      <div class="menu-tabs" id="country-menu-tabs">
+        <button class="menu-tab active" data-tab="overview" data-i18n="tab-overview">Обзор</button>
+        <button class="menu-tab" data-tab="politics" data-i18n="tab-politics">Политика</button>
+        <button class="menu-tab" data-tab="laws" data-i18n="tab-laws">Законы</button>
+      </div>
+
+      <!-- Вкладка: Обзор -->
+      <div class="menu-tab-panel active" id="tab-overview">
+        <div class="leader-section">
+          <div class="leader-portrait" id="leader-portrait">
+            <div class="leader-placeholder">👤</div>
+          </div>
+          <div class="leader-info">
+            <h3 id="leader-name">—</h3>
+            <p id="leader-title" data-i18n="leader-title">Правитель</p>
+            <div class="leader-stats">
+              <div class="leader-stat">
+                <span class="leader-stat-label" data-i18n="popularity">Популярность</span>
+                <span class="leader-stat-value" id="leader-popularity">0%</span>
+              </div>
+              <div class="leader-stat">
+                <span class="leader-stat-label" data-i18n="loyalty">Лояльность</span>
+                <span class="leader-stat-value" id="leader-loyalty">0%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="political-course-section">
+          <h4 data-i18n="political-course">Политический курс</h4>
+          <div class="course-bars" id="political-course-bars">
+            <!-- Заполняется JS -->
+          </div>
+        </div>
+        <div class="party-support-section">
+          <h4 data-i18n="party-support">Поддержка партий</h4>
+          <div class="party-list" id="party-support-list">
+            <!-- Заполняется JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Вкладка: Политика -->
+      <div class="menu-tab-panel" id="tab-politics">
+        <div class="politics-section">
+          <h4 data-i18n="government-type">Тип правительства</h4>
+          <div class="government-info" id="government-info">
+            <p id="government-type-text">—</p>
+            <p id="government-ideology" class="ideology-tag">—</p>
+          </div>
+          <h4 data-i18n="political-reforms">Политические реформы</h4>
+          <div class="reform-list" id="political-reforms-list">
+            <!-- Заполняется JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Вкладка: Законы -->
+      <div class="menu-tab-panel" id="tab-laws">
+        <div class="laws-category">
+          <h4 data-i18n="manpower-laws">Законы о людских ресурсах</h4>
+          <div class="law-group" id="manpower-laws">
+            <!-- Заполняется JS -->
+          </div>
+        </div>
+        <div class="laws-category">
+          <h4 data-i18n="economy-laws">Экономические законы</h4>
+          <div class="law-group" id="economy-laws">
+            <!-- Заполняется JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Выбор языка (подменю) -->
   <div class="menu-overlay hidden" id="language-menu-overlay">
     <div class="menu-panel language-panel">
@@ -100,7 +182,7 @@
   <!-- Верхняя панель страны (слева сверху) — скрыта до выбора страны -->
   <div class="country-top-panel hidden" id="country-top-panel">
     <div class="top-panel-content">
-      <div class="top-panel-flag" id="top-panel-flag"></div>
+      <div class="top-panel-flag" id="top-panel-flag" title="Открыть меню страны"></div>
       <div class="top-panel-stats">
         <div class="stat-row">
           <div class="stat-item">
@@ -126,6 +208,20 @@
     </div>
   </div>
 
+  <!-- Казна (справа сверху) — скрыта до выбора страны -->
+  <div class="treasury-panel hidden" id="treasury-panel">
+    <div class="treasury-content">
+      <div class="treasury-row">
+        <span class="treasury-label" data-i18n="treasury">Казна</span>
+        <span class="treasury-value" id="treasury-value">$0</span>
+      </div>
+      <div class="treasury-row">
+        <span class="treasury-label" data-i18n="daily-income">Доход в день</span>
+        <span class="treasury-value income-positive" id="daily-income">+$0</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Таймлайн — скрыт до выбора страны -->
   <div class="timeline hidden" id="timeline">
     <div class="timeline-container">
@@ -147,6 +243,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=3"></script>
+  <script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

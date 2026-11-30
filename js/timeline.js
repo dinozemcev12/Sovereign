@@ -109,9 +109,12 @@ export class Timeline {
     // speed 1: 1 сек реального = 1 час игрового
     // speed 2: 1 сек реального = 2 часа игрового
     // speed 3: 1 сек реального = 3 часа игрового
-    // speed 4: 1 сек реального = 4 часа игрового
-    // speed 5: 0.1 сек реального = 1 час игрового (10 часов/сек)
-    const hoursPerSecond = this.speed === 5 ? 10 : this.speed;
+    // speed 4: 0.1 сек реального = 1 час игрового (10 часов/сек)
+    // speed 5: 0.05 сек реального = 1 час игрового (20 часов/сек)
+    let hoursPerSecond;
+    if (this.speed === 4) hoursPerSecond = 10;
+    else if (this.speed === 5) hoursPerSecond = 20;
+    else hoursPerSecond = this.speed;
     const gameTimePerRealMs = (hoursPerSecond * 3600000) / 1000; // мс игрового времени за 1 мс реального
     const gameDeltaMs = deltaMs * gameTimePerRealMs;
     
