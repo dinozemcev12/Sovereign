@@ -16,6 +16,7 @@ export class Game {
     this.map = new Map(options.mapTexture || 'map.png');
     this.countries = new CountryLayer(this.map, this.canvas, this.ctx, {
       dataUrl: options.countriesData || 'data/countries_2000.geojson',
+      language: options.language || 'en',
       onReady: () => {
         console.log('CountryLayer готов');
       }

@@ -13,6 +13,7 @@ let selectedCountry = null;
 const game = new Game(canvas, {
   mapTexture: 'map.jpg',
   countriesData: 'data/countries_2000_proper.geojson',
+  language: localStorage.getItem('sovereign_lang') || 'ru',
   onReady: () => {
     loader.style.display = 'none';
     // Игровой цикл запускается из главного меню / выбора страны
@@ -88,6 +89,177 @@ function getCountryName(country) {
   return country.name;
 }
 
+// ---------- Статистика страны ----------
+// Кэш статистик стран (генерируются детерминированно по ISO3)
+const countryStatsCache = new Map();
+
+// Кэш текущих полит. очков (изменяются во времени)
+const countryPoliticalPointsCache = new Map();
+
+function getCurrentPoliticalPoints(iso3) {
+  if (!countryPoliticalPointsCache.has(iso3)) {
+    const stats = getCountryStats(iso3, null);
+    countryPoliticalPointsCache.set(iso3, stats.politicalPoints);
+  }
+  return countryPoliticalPointsCache.get(iso3);
+}
+
+function setCurrentPoliticalPoints(iso3, value) {
+  countryPoliticalPointsCache.set(iso3, Math.max(0, Math.floor(value)));
+}
+
+function addPoliticalPoints(iso3, amount) {
+  const current = getCurrentPoliticalPoints(iso3);
+  setCurrentPoliticalPoints(iso3, current + amount);
+}
+
+function generateCountryStats(iso3, countryData) {
+  // Детерминированная генерация на основе ISO3
+  let hash = 0;
+  for (let i = 0; i < iso3.length; i++) {
+    hash = ((hash << 5) - hash) + iso3.charCodeAt(i);
+    hash |= 0;
+  }
+  
+  // Базовые значения с вариацией
+  const basePoliticalPoints = 50 + (Math.abs(hash) % 50); // 50-100
+  const baseStability = 40 + (Math.abs(hash * 3) % 60);   // 40-100%
+  const baseWarSupport = 20 + (Math.abs(hash * 7) % 60);  // 20-80%
+  // Пассивный рост полит. очков в час: 0.5 - 3.0 (зависит от страны)
+  const politicalPointsPerHour = 0.5 + (Math.abs(hash * 13) % 250) / 100; // 0.5 - 3.0
+  
+  // Призывной ресурс — примерно 1-5% от населения (грубая оценка по площади)
+  // Используем площадь геометрии как прокси для населения
+  let area = 1;
+  if (countryData?.geometry) {
+    // Грубая оценка площади в км² из координат
+    const geom = countryData.geometry;
+    if (geom.type === 'Polygon') {
+      area = Math.abs(polygonArea(geom.coordinates[0]));
+    } else if (geom.type === 'MultiPolygon') {
+      area = geom.coordinates.reduce((sum, poly) => sum + Math.abs(polygonArea(poly[0])), 0);
+    }
+  }
+  // Масштабируем: 100000 км² ≈ 10 млн чел → призывной ресурс ~200к
+  const manpower = Math.floor((area / 100000) * 200000 * (0.5 + (Math.abs(hash * 11) % 100) / 100));
+  
+  return {
+    politicalPoints: basePoliticalPoints,
+    politicalPointsPerHour,
+    stability: baseStability,
+    warSupport: baseWarSupport,
+    manpower: manpower
+  };
+}
+
+// Вспомогательная функция для площади полигона (в градусах^2, примерно)
+function polygonArea(coords) {
+  let area = 0;
+  for (let i = 0; i < coords.length - 1; i++) {
+    area += coords[i][0] * coords[i + 1][1] - coords[i + 1][0] * coords[i][1];
+  }
+  return area / 2;
+}
+
+function getCountryStats(iso3, countryData) {
+  if (!countryStatsCache.has(iso3)) {
+    countryStatsCache.set(iso3, generateCountryStats(iso3, countryData));
+  }
+  return countryStatsCache.get(iso3);
+}
+
+// Обновление верхней панели страны
+function updateTopPanel(country) {
+  const flagEl = document.getElementById('top-panel-flag');
+  const stats = country ? getCountryStats(country.iso3, country) : null;
+  const currentPP = country ? getCurrentPoliticalPoints(country.iso3) : null;
+  
+  if (country && flagEl) {
+    const flagUrl = iso3ToFlagUrl(country.iso3);
+    flagEl.innerHTML = flagUrl ? `<img src="${flagUrl}" alt="${country.iso3}" loading="lazy">` : '';
+    flagEl.style.background = flagUrl ? 'transparent' : '#333';
+  } else if (flagEl) {
+    flagEl.innerHTML = '';
+    flagEl.style.background = '#333';
+  }
+  
+  // Обновляем значения статистик
+  const ppEl = document.getElementById('stat-political-points');
+  const stabEl = document.getElementById('stat-stability');
+  const wsEl = document.getElementById('stat-war-support');
+  const mpEl = document.getElementById('stat-manpower');
+  
+  if (stats && currentPP !== null) {
+    ppEl.textContent = currentPP;
+    // Tooltip с пассивным доходом в час
+    ppEl.title = `${i18n.t('political-points')}: ${currentPP}\nПрирост: +${stats.politicalPointsPerHour.toFixed(1)}/ч`;
+    stabEl.textContent = `${stats.stability}%`;
+    wsEl.textContent = `${stats.warSupport}%`;
+    mpEl.textContent = stats.manpower.toLocaleString('ru-RU');
+  } else {
+    ppEl.textContent = '—';
+    ppEl.title = '';
+    stabEl.textContent = '—';
+    wsEl.textContent = '—';
+    mpEl.textContent = '—';
+  }
+}
+
+// Обновление полит. очков для текущей выбранной страны (если панель открыта)
+function updateTopPanelPoliticalPoints() {
+  if (selectedCountry) {
+    const ppEl = document.getElementById('stat-political-points');
+    const currentPP = getCurrentPoliticalPoints(selectedCountry.iso3);
+    const stats = getCountryStats(selectedCountry.iso3, null);
+    if (ppEl) {
+      ppEl.textContent = currentPP;
+      if (stats) {
+        ppEl.title = `${i18n.t('political-points')}: ${currentPP}\nПрирост: +${stats.politicalPointsPerHour.toFixed(1)}/ч`;
+      }
+    }
+  }
+}
+
+// Обновление статистик в карточке страны (левая панель при выборе)
+function updateCountryCardStats(country) {
+  if (!country) return;
+  
+  const stats = getCountryStats(country.iso3, country);
+  const currentPP = getCurrentPoliticalPoints(country.iso3);
+  
+  if (stats) {
+    // Полит. очки
+    if (cardStatPoliticalPointsEl) {
+      const valueEl = cardStatPoliticalPointsEl.querySelector('.card-stat-value');
+      if (valueEl) valueEl.textContent = currentPP;
+      
+      // Tooltip с пассивным доходом в час
+      cardStatPoliticalPointsEl.title = `${i18n.t('political-points')}: ${currentPP}\nПрирост: +${stats.politicalPointsPerHour.toFixed(1)}/ч`;
+    }
+    if (cardStatPPPerHourEl) {
+      cardStatPPPerHourEl.textContent = `+${stats.politicalPointsPerHour.toFixed(1)}/ч`;
+    }
+    
+    // Стабильность
+    if (cardStatStabilityEl) {
+      const valueEl = cardStatStabilityEl.querySelector('.card-stat-value');
+      if (valueEl) valueEl.textContent = `${stats.stability}%`;
+    }
+    
+    // Поддержка войны
+    if (cardStatWarSupportEl) {
+      const valueEl = cardStatWarSupportEl.querySelector('.card-stat-value');
+      if (valueEl) valueEl.textContent = `${stats.warSupport}%`;
+    }
+    
+    // Призывной ресурс
+    if (cardStatManpowerEl) {
+      const valueEl = cardStatManpowerEl.querySelector('.card-stat-value');
+      if (valueEl) valueEl.textContent = stats.manpower.toLocaleString('ru-RU');
+    }
+  }
+}
+
 // ---------- i18n ----------
 const i18n = {
   lang: localStorage.getItem('sovereign_lang') || 'ru',
@@ -105,6 +277,10 @@ const i18n = {
       'select-hint': 'Кликните левой кнопкой мыши по стране на карте.',
       'none-selected': 'Страна не выбрана',
       'no-country': '—',
+      'political-points': 'Полит. очки',
+      'stability': 'Стабильность',
+      'war-support': 'Поддержка',
+      'manpower': 'Призывники',
     },
     en: {
       title: 'Sovereign',
@@ -119,6 +295,10 @@ const i18n = {
       'select-hint': 'Left-click a country on the map.',
       'none-selected': 'No country selected',
       'no-country': '—',
+      'political-points': 'Political Points',
+      'stability': 'Stability',
+      'war-support': 'Support',
+      'manpower': 'Manpower',
     },
   },
   t(key, ...args) {
@@ -129,6 +309,10 @@ const i18n = {
     this.lang = lang;
     localStorage.setItem('sovereign_lang', lang);
     this.apply();
+    // Обновляем язык подписей на карте
+    if (game && game.countries) {
+      game.countries.setLanguage(lang);
+    }
   },
   apply() {
     document.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -147,6 +331,13 @@ const cardCountryNameEl = document.getElementById('card-country-name');
 const cardCountryCodeEl = document.getElementById('card-country-code');
 const cardFlagEl = document.getElementById('country-card-flag');
 const cardConfirmBtn = document.getElementById('card-confirm');
+
+// Элементы статистик в карточке страны
+const cardStatPoliticalPointsEl = document.getElementById('card-stat-political-points');
+const cardStatStabilityEl = document.getElementById('card-stat-stability');
+const cardStatWarSupportEl = document.getElementById('card-stat-war-support');
+const cardStatManpowerEl = document.getElementById('card-stat-manpower');
+const cardStatPPPerHourEl = document.getElementById('card-stat-pp-per-hour');
 
 // Языки
 const languages = [
@@ -174,6 +365,9 @@ function showMainMenu() {
   countryCardPanel.classList.remove('visible');
   countryCardPanel.classList.add('hidden');
   languageOverlay.classList.add('hidden');
+  // Скрываем таймлайн и верхнюю панель
+  document.getElementById('timeline').classList.add('hidden');
+  document.getElementById('country-top-panel').classList.add('hidden');
 }
 
 function hideAllMenus() {
@@ -209,6 +403,12 @@ function showCountryCard(country) {
 
   cardConfirmBtn.disabled = false;
 
+  // Обновляем статистики в карточке страны
+  updateCountryCardStats(country);
+
+  // Обновляем верхнюю панель (скрыта до подтверждения)
+  updateTopPanel(country);
+
   // Даем браузеру отрисовать начальное состояние (translateX(-100%)),
   // затем добавляем visible для запуска анимации выезда слева
   requestAnimationFrame(() => {
@@ -222,6 +422,8 @@ function hideCountryCard() {
   selectedCountryForStart = null;
   game.countries.selectedCountry = null;
   selectedCountry = null;
+  // Очищаем верхнюю панель
+  updateTopPanel(null);
   // Через время анимации скрываем полностью
   setTimeout(() => {
     countryCardPanel.classList.add('hidden');
@@ -245,6 +447,10 @@ function confirmCountrySelection() {
   hideAllMenus();
   isCountrySelectionMode = false;
 
+  // Показываем таймлайн и верхнюю панель
+  document.getElementById('timeline').classList.remove('hidden');
+  document.getElementById('country-top-panel').classList.remove('hidden');
+
   if (selectedCountryForStart) {
     game.countries.selectedCountry = selectedCountryForStart.iso3;
     selectedCountry = selectedCountryForStart;
@@ -254,6 +460,8 @@ function confirmCountrySelection() {
       game.map.target.y = c.centroid.y;
       game.map.target.zoom = Math.max(game.map.target.zoom, 0.5);
     }
+    // Обновляем верхнюю панель с данными страны
+    updateTopPanel(selectedCountryForStart);
   }
 
   // Игра уже запущена (game.start в showCountrySelection), запускаем таймлайн
@@ -270,6 +478,9 @@ document.getElementById('menu-load').addEventListener('click', () => {
       hideAllMenus();
       game.start();
       initTimeline();
+      // Показываем таймлайн и верхнюю панель при загрузке
+      document.getElementById('timeline').classList.remove('hidden');
+      document.getElementById('country-top-panel').classList.remove('hidden');
     }
   } else {
     alert('Сохранений не найдено.');
@@ -305,13 +516,26 @@ window.game = game;
 
 // Таймлайн
 let timeline = null;
+let lastGameHour = -1;
 
 function initTimeline() {
   timeline = new Timeline({
     onTimeChange: (date) => {
-      // Здесь можно добавить логику обновления игры при смене времени
-      // Например: game.updateDate(date);
       window.currentGameDate = date;
+      
+      // Получаем текущий игровой час (timestamp в часах)
+      const currentHour = Math.floor(date.getTime() / 3600000);
+      
+      // Если час сменился, добавляем пассивные полит. очки всем странам
+      if (currentHour !== lastGameHour) {
+        if (lastGameHour !== -1) { // Не на первом запуске
+          addPoliticalPointsToAllCountries();
+        }
+        lastGameHour = currentHour;
+        
+        // Обновляем отображение для текущей выбранной страны
+        updateTopPanelPoliticalPoints();
+      }
     },
     onSpeedChange: (speed) => {
       console.log(`Скорость изменена: ${speed}×`);
@@ -321,11 +545,25 @@ function initTimeline() {
     }
   });
 
+  // Инициализируем lastGameHour при старте
+  lastGameHour = Math.floor(window.currentGameDate?.getTime() / 3600000) || Math.floor(Date.now() / 3600000);
+
   // Запускаем таймлайн
   timeline.start();
 
   // Экспортим для отладки
   window.timeline = timeline;
+}
+
+// Добавляет пассивные полит. очки всем странам за прошедший час
+function addPoliticalPointsToAllCountries() {
+  // Перебираем все загруженные страны
+  for (const [iso3, country] of game.countries.countries) {
+    const stats = getCountryStats(iso3, country);
+    if (stats && stats.politicalPointsPerHour > 0) {
+      addPoliticalPoints(iso3, stats.politicalPointsPerHour);
+    }
+  }
 }
 
 // Tooltip при наведении

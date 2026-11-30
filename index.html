@@ -55,6 +55,29 @@
         <div class="country-card-code" id="card-country-code">—</div>
       </div>
     </div>
+    <div class="country-card-stats" id="country-card-stats">
+      <div class="card-stat-row">
+        <div class="card-stat-item" id="card-stat-political-points" title="">
+          <span class="card-stat-label" data-i18n="political-points">Полит. очки</span>
+          <span class="card-stat-value">0</span>
+          <span class="card-stat-per-hour" id="card-stat-pp-per-hour">+0/ч</span>
+        </div>
+        <div class="card-stat-item" id="card-stat-stability">
+          <span class="card-stat-label" data-i18n="stability">Стабильность</span>
+          <span class="card-stat-value">0%</span>
+        </div>
+      </div>
+      <div class="card-stat-row">
+        <div class="card-stat-item" id="card-stat-war-support">
+          <span class="card-stat-label" data-i18n="war-support">Поддержка</span>
+          <span class="card-stat-value">0%</span>
+        </div>
+        <div class="card-stat-item" id="card-stat-manpower">
+          <span class="card-stat-label" data-i18n="manpower">Призывники</span>
+          <span class="card-stat-value">0</span>
+        </div>
+      </div>
+    </div>
     <button class="menu-btn confirm-btn" id="card-confirm" data-i18n="confirm" disabled>Подтвердить</button>
   </div>
 
@@ -74,8 +97,37 @@
   <!-- Подсказка при наведении -->
   <div class="tooltip" id="tooltip" style="display: none;"></div>
 
-  <!-- Таймлайн -->
-  <div class="timeline" id="timeline">
+  <!-- Верхняя панель страны (слева сверху) — скрыта до выбора страны -->
+  <div class="country-top-panel hidden" id="country-top-panel">
+    <div class="top-panel-content">
+      <div class="top-panel-flag" id="top-panel-flag"></div>
+      <div class="top-panel-stats">
+        <div class="stat-row">
+          <div class="stat-item">
+            <span class="stat-label" data-i18n="political-points">Полит. очки</span>
+            <span class="stat-value" id="stat-political-points">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label" data-i18n="stability">Стабильность</span>
+            <span class="stat-value" id="stat-stability">0%</span>
+          </div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-item">
+            <span class="stat-label" data-i18n="war-support">Поддержка</span>
+            <span class="stat-value" id="stat-war-support">0%</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label" data-i18n="manpower">Призывники</span>
+            <span class="stat-value" id="stat-manpower">0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Таймлайн — скрыт до выбора страны -->
+  <div class="timeline hidden" id="timeline">
     <div class="timeline-container">
       <div class="timeline-date" id="timeline-date">1 января 2000, 00:00</div>
       <div class="timeline-controls">

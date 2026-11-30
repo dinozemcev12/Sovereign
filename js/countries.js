@@ -52,6 +52,7 @@ export class CountryLayer {
 
     this.hoveredCountry = null;
     this.selectedCountry = null;
+    this.currentLang = options.language || 'en'; // Текущий язык для подписей
 
     // Кэш путей для каждого зума
     this.pathCache = new Map(); // zoomLevel -> Map<iso3, Path2D>
@@ -91,6 +92,7 @@ export class CountryLayer {
       const geojson = await response.json();
       this._processGeoJSON(geojson);
       this._addExtraCountries(); // Добавляем Сомалиленд и Западную Сахару
+      this.setLanguage(this.currentLang); // Применяем текущий язык подписей
       this.ready = true;
       this._invalidatePathCache();
       if (typeof this.onReady === 'function') this.onReady();
@@ -318,7 +320,8 @@ export class CountryLayer {
       disputed: false,
       conflictIntensity: 0
     });
-    this.labels.set(iso3, { x: centroid.x, y: centroid.y, name });
+    // Храним оба варианта названия для переключения языка
+    this.labels.set(iso3, { x: centroid.x, y: centroid.y, name, nameRu });
   }
 
   _computeCentroid(geometry) {
@@ -474,9 +477,23 @@ export class CountryLayer {
     for (const [iso3, country] of this.countries) {
       const centroid = this._computeCentroid(country.geometry);
       country.centroid = centroid;
-      this.labels.set(iso3, { x: centroid.x, y: centroid.y, name: country.name });
+      const labelName = (this.currentLang === 'ru' && country.nameRu) ? country.nameRu : country.name;
+      this.labels.set(iso3, { x: centroid.x, y: centroid.y, name: labelName, nameRu: country.nameRu });
     }
     this._invalidatePathCache();
+  }
+
+  // Установка языка для подписей на карте
+  setLanguage(lang) {
+    this.currentLang = lang;
+    // Обновляем name во всех лейблах под текущий язык
+    for (const [iso3, label] of this.labels) {
+      const country = this.countries.get(iso3);
+      if (country) {
+        label.name = (lang === 'ru' && country.nameRu) ? country.nameRu : country.name;
+        label.nameRu = country.nameRu;
+      }
+    }
   }
 
   _projectCoords(coords) {
@@ -591,7 +608,8 @@ export class CountryLayer {
       // Пересчитываем центроид
       const centroid = this._computeCentroid(newGeometry);
       country.centroid = centroid;
-      this.labels.set(iso3, { x: centroid.x, y: centroid.y, name: country.name });
+      const labelName = (this.currentLang === 'ru' && country.nameRu) ? country.nameRu : country.name;
+      this.labels.set(iso3, { x: centroid.x, y: centroid.y, name: labelName, nameRu: country.nameRu });
       this._invalidatePathCache();
     }
   }
