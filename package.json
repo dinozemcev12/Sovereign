@@ -1,0 +1,24 @@
+{
+  "name": "sovereign",
+  "version": "1.0.0",
+  "description": "Минимальная, но расширяемая база для игры. Реализован просмотрщик карты мира на тайловой пирамиде с полным разрешением исходника (86400 × 43200, −180°…180°), выбор страны, таймлайн, игровые метрики и пассивный рост полит. очков.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dinozemcev12/Sovereign.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/dinozemcev12/Sovereign/issues"
+  },
+  "homepage": "https://github.com/dinozemcev12/Sovereign#readme",
+  "dependencies": {
+    "shapefile": "^0.6.6"
+  }
+}

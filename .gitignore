@@ -1,0 +1,10 @@
+node_modules/
+package-lock.json
+tiles/
+world.*.jpg
+data/ne_10m_populated_places/
+data/ne_10m_populated_places.zip
+data/debug_cities.js
+data/fix_cities_ru.js
+data/convert_cities.js
+tools/
