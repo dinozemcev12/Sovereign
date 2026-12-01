@@ -7,6 +7,7 @@
  */
 import { Game } from './game.js';
 import { Timeline } from './timeline.js';
+import { Warfare } from './warfare.js';
 import {
   ECONOMY_LAWS,
   MANPOWER_LAWS,
@@ -16,6 +17,7 @@ import {
 } from './game.config.js';
 import {
   getCountryState,
+  getCountryStateSeed,
   getPartyRows,
   getRuler,
   getPoliticalCourse,
@@ -34,6 +36,9 @@ import {
   runHourlyCycle,
   runDailyCycle,
   formatSupport,
+  exportCountryStates,
+  importCountryStates,
+  resetCountryStates,
 } from './state.js';
 
 const canvas = document.getElementById('game');
@@ -41,8 +46,18 @@ const loader = document.getElementById('loader');
 const mapTooltip = document.getElementById('tooltip');
 
 let selectedCountry = null;
+let playerCountryIso3 = null;
+let foreignCountry = null;
+let foreignMenuHideTimer = null;
 let selectedPartyId = null;
 let currentMenuTab = 'overview';
+let activePeaceConference = null;
+let peaceSelectionMode = false;
+let peaceDraft = null;
+let peacePolygon = null;
+let peaceDrawActive = false;
+let suppressPeaceClick = false;
+let warfare;
 
 const game = new Game(canvas, {
   map: {
@@ -56,14 +71,21 @@ const game = new Game(canvas, {
   countriesData: 'data/countries_2000_proper.geojson',
   citiesData: 'data/cities_expanded.geojson',
   language: localStorage.getItem('sovereign_lang') || 'ru',
+  disableMapDrag: () => peaceSelectionMode,
+  territorialClaims: () => warfare.territorialClaims,
+  onTerritoriesDraw: (ctx) => game.countries.drawTerritorialClaims(ctx, warfare.territorialClaims),
+  onOverlayDraw: (ctx) => drawPeaceDraft(ctx),
   onReady: () => {
     loader.style.display = 'none';
     showMainMenu();
   },
-  onCountrySelect: (country) => {
-    selectedCountry = country;
-
+  onCountrySelect: (country, territoryOwnerIso3) => {
+    if (activePeaceConference) {
+      if (country) togglePeaceTerritory(country.iso3);
+      return;
+    }
     if (isCountrySelectionMode) {
+      selectedCountry = country;
       if (country) {
         selectedCountryForStart = country;
         showCountryCard(country);
@@ -72,7 +94,231 @@ const game = new Game(canvas, {
       }
       return;
     }
+
+    if (!country) {
+      closeForeignCountryMenu();
+      return;
+    }
+    const ownerIso3 = territoryOwnerIso3 || country.owner || country.iso3;
+    const ownerCountry = game.countries.countries.get(ownerIso3) || country;
+    if (playerCountryIso3 && ownerIso3 !== playerCountryIso3) {
+      showForeignCountryMenu(ownerCountry);
+      return;
+    }
+    selectedCountry = ownerCountry;
+    if (playerCountryIso3) openCountryMenu();
   }
+});
+
+warfare = new Warfare(game.countries, getCountryState);
+
+function peaceWorldPoint(event) {
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  return {
+    x: (x - canvas.width / 2) / game.map.zoom + game.map.camera.x,
+    y: (y - canvas.height / 2) / game.map.zoom + game.map.camera.y,
+  };
+}
+
+function setPeaceDrawingMode(enabled) {
+  peaceSelectionMode = Boolean(enabled);
+  peaceDrawActive = false;
+  peaceDraft = null;
+  canvas.classList.toggle('peace-drawing-active', peaceSelectionMode);
+  const button = document.getElementById('peace-draw-button');
+  if (button) button.textContent = peaceSelectionMode
+    ? (i18n.lang === 'en' ? 'Cancel drawing' : 'Отменить рисование')
+    : (i18n.lang === 'en' ? 'Draw territory' : 'Обвести территорию');
+}
+
+function togglePeaceTerritory(iso3) {
+  if (!activePeaceConference.territories.includes(iso3)) return;
+  const selected = new Set(activePeaceConference.selectedTerritories || []);
+  warfare.selectConferenceTerritory(activePeaceConference.id, iso3, !selected.has(iso3));
+  renderPeaceConferencePanel();
+}
+
+function drawPeaceDraft(ctx) {
+  if (!activePeaceConference) return;
+  const selected = activePeaceConference.selectedTerritories || [];
+  if (!peaceSelectionMode && !selected.length && !peacePolygon) return;
+  const map = game.map;
+  ctx.save();
+  ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
+  ctx.scale(map.zoom, map.zoom);
+  ctx.translate(-map.camera.x, -map.camera.y);
+  for (const iso3 of selected) {
+    const path = game.countries._getOrCreatePath(iso3);
+    if (!path) continue;
+    ctx.strokeStyle = 'rgba(170, 224, 213, 0.92)';
+    ctx.lineWidth = 1.6 / map.zoom;
+    ctx.setLineDash([7 / map.zoom, 5 / map.zoom]);
+    ctx.stroke(path);
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+  }
+  if (peacePolygon?.length) {
+    ctx.beginPath();
+    ctx.moveTo(peacePolygon[0].x, peacePolygon[0].y);
+    for (let i = 1; i < peacePolygon.length; i++) ctx.lineTo(peacePolygon[i].x, peacePolygon[i].y);
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(255, 224, 142, .9)';
+    ctx.lineWidth = 2 / map.zoom;
+    ctx.setLineDash([8 / map.zoom, 6 / map.zoom]);
+    ctx.stroke();
+  }
+  if (peaceSelectionMode && peaceDraft?.length) {
+    ctx.beginPath();
+    ctx.moveTo(peaceDraft[0].x, peaceDraft[0].y);
+    for (let i = 1; i < peaceDraft.length; i++) ctx.lineTo(peaceDraft[i].x, peaceDraft[i].y);
+    ctx.strokeStyle = '#fff0bd';
+    ctx.lineWidth = 3 / map.zoom;
+    ctx.setLineDash([9 / map.zoom, 5 / map.zoom]);
+    ctx.shadowColor = '#ffc76a';
+    ctx.shadowBlur = 12 / map.zoom;
+    if (peaceDraft.length >= 3) ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function renderPeaceConferencePanel() {
+  if (!activePeaceConference) return;
+  const en = i18n.lang === 'en';
+  const conference = activePeaceConference;
+  const defeated = game.countries.countries.get(conference.defeated);
+  document.getElementById('peace-conference-kicker').textContent = en ? 'Territory captured' : 'Захваченная территория';
+  document.getElementById('peace-conference-title').textContent = en ? `${defeated?.name || conference.defeated} · Peace conference` : `${defeated?.nameRu || defeated?.name || conference.defeated} · мирная конференция`;
+  document.getElementById('peace-conference-help').textContent = en
+    ? 'Click a country or draw a lasso on the map. Transfer whole countries, or apply the lasso as a new border inside the captured territory.'
+    : 'Нажми на страну или обведи область на карте. Можно передать целые страны или провести новую границу внутри захваченной территории.';
+  const selected = conference.selectedTerritories || [];
+  const list = document.getElementById('peace-selected-list');
+  if (!selected.length) list.textContent = en ? 'No territory selected' : 'Ничего не выделено';
+  else list.textContent = selected.map((iso3) => getCountryName(game.countries.countries.get(iso3))).join(' · ');
+
+  const recipient = document.getElementById('peace-recipient');
+  const previousRecipient = recipient.value;
+  recipient.replaceChildren();
+  const options = [...game.countries.countries.values()].sort((a, b) => getCountryName(a).localeCompare(getCountryName(b), i18n.lang));
+  for (const country of options) {
+    const option = document.createElement('option');
+    option.value = country.iso3;
+    option.textContent = getCountryName(country);
+    recipient.append(option);
+  }
+  recipient.value = options.some((country) => country.iso3 === previousRecipient)
+    ? previousRecipient
+    : options.some((country) => country.iso3 === conference.aggressor) ? conference.aggressor : options[0]?.iso3;
+
+  document.getElementById('peace-transfer-selected').disabled = selected.length === 0;
+  document.getElementById('peace-vassalize-selected').disabled = selected.length === 0;
+  document.getElementById('peace-independence-selected').disabled = selected.length === 0;
+  document.getElementById('peace-transfer-drawn').disabled = !peacePolygon;
+  document.getElementById('peace-drawn-hint').textContent = peacePolygon
+    ? (en ? 'The latest lasso is ready; applying it will split the captured land along the drawn line.' : 'Последний рисунок готов: его линия создаст новую границу внутри захваченной территории.')
+    : (en ? 'Draw a closed loop on the map, then apply it to make a new border.' : 'Нарисуй замкнутую область на карте, чтобы провести новую границу.');
+}
+
+function openPendingPeaceConference() {
+  if (activePeaceConference) return;
+  activePeaceConference = warfare.getPendingConference();
+  if (!activePeaceConference) return;
+  closeForeignCountryMenu();
+  document.getElementById('peace-conference-panel').classList.remove('hidden');
+  setPeaceDrawingMode(false);
+  peacePolygon = null;
+  const captured = game.countries.countries.get(activePeaceConference.territories[0]);
+  if (captured) {
+    game.map.target.x = captured.centroid.x;
+    game.map.target.y = captured.centroid.y;
+    game.map.target.zoom = Math.max(game.map.target.zoom, 0.65);
+  }
+  renderPeaceConferencePanel();
+}
+
+function applyPeaceSettlement(mode) {
+  if (!activePeaceConference) return;
+  const ok = warfare.settleSelectedTerritories(
+    activePeaceConference.id,
+    mode,
+    document.getElementById('peace-recipient').value
+  );
+  if (ok) {
+    renderPeaceConferencePanel();
+    saveGame();
+  }
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+  if (!peaceSelectionMode || event.button !== 0) return;
+  peaceDrawActive = true;
+  canvas.setPointerCapture?.(event.pointerId);
+  peaceDraft = [peaceWorldPoint(event)];
+}, true);
+
+canvas.addEventListener('pointermove', (event) => {
+  if (!peaceDrawActive || !peaceDraft) return;
+  const previous = peaceDraft[peaceDraft.length - 1];
+  const next = peaceWorldPoint(event);
+  if (Math.hypot(next.x - previous.x, next.y - previous.y) * game.map.zoom < 4) return;
+  if (peaceDraft.length < 600) peaceDraft.push(next);
+}, true);
+
+canvas.addEventListener('pointerup', () => {
+  if (!peaceDrawActive || !peaceDraft) return;
+  peaceDrawActive = false;
+  if (peaceDraft.length >= 3) {
+    peacePolygon = peaceDraft.map((point) => ({ ...point }));
+    const selected = new Set(activePeaceConference?.selectedTerritories || []);
+    for (const iso3 of game.countries.getCountriesInPolygon(peacePolygon)) {
+      if (activePeaceConference?.territories.includes(iso3)) selected.add(iso3);
+    }
+    if (activePeaceConference) activePeaceConference.selectedTerritories = [...selected];
+    suppressPeaceClick = true;
+    setTimeout(() => { suppressPeaceClick = false; }, 0);
+    renderPeaceConferencePanel();
+  }
+  peaceDraft = null;
+}, true);
+
+canvas.addEventListener('click', (event) => {
+  if (!suppressPeaceClick) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  suppressPeaceClick = false;
+}, true);
+
+document.getElementById('peace-draw-button').addEventListener('click', () => setPeaceDrawingMode(!peaceSelectionMode));
+document.getElementById('peace-clear-selection').addEventListener('click', () => {
+  if (!activePeaceConference) return;
+  activePeaceConference.selectedTerritories = [];
+  peacePolygon = null;
+  renderPeaceConferencePanel();
+});
+document.getElementById('peace-transfer-selected').addEventListener('click', () => applyPeaceSettlement('transfer'));
+document.getElementById('peace-vassalize-selected').addEventListener('click', () => applyPeaceSettlement('vassal'));
+document.getElementById('peace-independence-selected').addEventListener('click', () => applyPeaceSettlement('independence'));
+document.getElementById('peace-transfer-drawn').addEventListener('click', () => {
+  if (!activePeaceConference || !peacePolygon) return;
+  const affected = warfare.settleDrawnArea(activePeaceConference.id, peacePolygon, document.getElementById('peace-recipient').value);
+  const en = i18n.lang === 'en';
+  showNotification(affected
+    ? (en ? 'The drawn border is ready for the peace treaty.' : 'Нарисованная граница добавлена к мирному договору.')
+    : (en ? 'The drawing must overlap the captured territory.' : 'Рисунок должен пересекать захваченную территорию.'), !affected);
+  if (affected) saveGame();
+});
+document.getElementById('peace-finish-button').addEventListener('click', () => {
+  if (!activePeaceConference) return;
+  const id = activePeaceConference.id;
+  warfare.completeConference(id);
+  activePeaceConference = null;
+  setPeaceDrawingMode(false);
+  document.getElementById('peace-conference-panel').classList.add('hidden');
+  saveGame();
+  openPendingPeaceConference();
 });
 
 // Выбранная страна перед стартом игры (выбирается на карте ЛКМ)
@@ -165,6 +411,7 @@ const i18n = {
       title: 'Sovereign',
       start: 'Начать игру',
       load: 'Загрузить игру',
+      'save-game': 'Сохранить',
       language: 'Язык',
       version: 'v0.1.0',
       back: 'Назад',
@@ -203,11 +450,21 @@ const i18n = {
       'action-boost': 'Увеличить популярность',
       'action-raids': 'Провести рейды',
       'action-referendum': 'Провести референдум',
+      'foreign-country': 'Иностранное государство',
+      'diplomacy-actions': 'Дипломатические действия',
+      'actions-coming-soon': 'Действия пока недоступны',
+      'improve-relations': 'Улучшить отношения',
+      'propose-alliance': 'Предложить альянс',
+      'declare-war': 'Объявить войну',
+      'impose-sanctions': 'Ввести санкции',
+      'worsen-relations': 'Ухудшить отношения',
+      'offer-trade': 'Предложить торговлю',
     },
     en: {
       title: 'Sovereign',
       start: 'Start Game',
       load: 'Load Game',
+      'save-game': 'Save',
       language: 'Language',
       version: 'v0.1.0',
       back: 'Back',
@@ -246,6 +503,15 @@ const i18n = {
       'action-boost': 'Boost popularity',
       'action-raids': 'Conduct raids',
       'action-referendum': 'Hold referendum',
+      'foreign-country': 'Foreign Country',
+      'diplomacy-actions': 'Diplomatic Actions',
+      'actions-coming-soon': 'Actions are not available yet',
+      'improve-relations': 'Improve Relations',
+      'propose-alliance': 'Propose Alliance',
+      'declare-war': 'Declare War',
+      'impose-sanctions': 'Impose Sanctions',
+      'worsen-relations': 'Worsen Relations',
+      'offer-trade': 'Offer Trade',
     },
   },
   t(key, ...args) {
@@ -259,6 +525,7 @@ const i18n = {
     if (game && game.countries) game.countries.setLanguage(lang);
     if (game && game.cities) game.cities.setLanguage(lang);
     if (selectedCountry && isMenuOpen()) renderCountryMenu();
+    if (foreignCountry) showForeignCountryMenu(foreignCountry);
   },
   apply() {
     document.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -288,6 +555,8 @@ const countryMenuPanel = document.getElementById('country-menu-panel');
 const countryMenuCloseBtn = document.getElementById('country-menu-close');
 const countryMenuTabs = document.getElementById('country-menu-tabs');
 const countryMenuContentEl = document.querySelector('.country-menu-content');
+const foreignCountryPanel = document.getElementById('foreign-country-panel');
+const foreignCountryCloseBtn = document.getElementById('foreign-country-close');
 
 const detailTooltipEl = document.getElementById('law-tooltip');
 
@@ -850,6 +1119,7 @@ function hideCountryCard() {
 
 function openCountryMenu() {
   if (!selectedCountry) return;
+  closeForeignCountryMenu();
   countryMenuPanel.classList.remove('hidden');
   requestAnimationFrame(() => {
     countryMenuPanel.classList.add('visible');
@@ -864,6 +1134,132 @@ function closeCountryMenu() {
     countryMenuPanel.classList.add('hidden');
   }, 400);
 }
+
+function showForeignCountryMenu(country) {
+  clearTimeout(foreignMenuHideTimer);
+  foreignCountry = country;
+  renderForeignWarfare(country);
+  countryMenuPanel.classList.remove('visible');
+  countryMenuPanel.classList.add('hidden');
+  const ruler = getRuler(country.iso3);
+  saveGame();
+  const vassalMaster = warfare.vassals.get(country.iso3);
+  const vassalNote = vassalMaster
+    ? (i18n.lang === 'en' ? ` · vassal of ${getCountryName(game.countries.countries.get(vassalMaster))}` : ` · вассал ${getCountryName(game.countries.countries.get(vassalMaster))}`)
+    : '';
+  document.getElementById('foreign-country-title').textContent = `${getCountryName(country)} — ${i18n.t('foreign-country')}${vassalNote}`;
+  document.getElementById('foreign-leader-name').textContent = ruler.name;
+  document.getElementById('foreign-leader-role').textContent = ruler.role;
+  document.getElementById('foreign-leader-popularity').textContent = `${formatSupport(ruler.popularity)}%`;
+  document.getElementById('foreign-leader-loyalty').textContent = `${ruler.loyalty}%`;
+  const badge = document.getElementById('foreign-leader-party');
+  badge.textContent = `${i18n.t('ruling-party')}: ${ruler.party.shortName}`;
+  badge.style.color = ruler.party.color;
+  badge.style.borderColor = withAlpha(ruler.party.color, '66');
+  badge.style.background = withAlpha(ruler.party.color, '1f');
+  const portrait = document.getElementById('foreign-leader-portrait');
+  if (ruler.portrait) {
+    portrait.innerHTML = `<img src="${ruler.portrait}" alt="${ruler.name}" loading="lazy">`;
+  } else {
+    portrait.innerHTML = `<div class="leader-placeholder">${ruler.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('') || '👤'}</div>`;
+  }
+  foreignCountryPanel.classList.remove('hidden');
+  requestAnimationFrame(() => foreignCountryPanel.classList.add('visible'));
+}
+
+function renderForeignWarfare(country) {
+  if (!playerCountryIso3 || !country) return;
+  const declareButton = document.getElementById('declare-war-button');
+  const deployButton = document.getElementById('deploy-brigade-button');
+  const attackButton = document.getElementById('attack-order-button');
+  const endButton = document.getElementById('end-war-button');
+  const status = document.getElementById('war-status');
+  const frontStatus = document.getElementById('front-status');
+  const front = warfare.getFront(playerCountryIso3, country.iso3);
+  const war = warfare.getWar(playerCountryIso3, country.iso3);
+  const adjacent = warfare.canAttack(playerCountryIso3, country.iso3);
+  declareButton.disabled = Boolean(war) || !adjacent || country.owner === playerCountryIso3;
+  const brigadeCount = front?.brigades?.length || 0;
+  const manpower = getCountryState(playerCountryIso3).manpower;
+  deployButton.disabled = !front || brigadeCount >= 5 || manpower < 8;
+  attackButton.disabled = !front || brigadeCount === 0;
+  endButton.disabled = !war;
+  const en = i18n.lang === 'en';
+  declareButton.textContent = war ? (en ? 'War is active' : 'Война идёт') : (en ? 'Declare war' : 'Объявить войну');
+  attackButton.textContent = front?.attacking
+    ? (en ? 'Stop the offensive' : 'Остановить наступление')
+    : (en ? 'Start the offensive' : 'Начать наступление');
+  deployButton.textContent = en ? `Deploy brigade (${brigadeCount}/5)` : `Развернуть бригаду (${brigadeCount}/5)`;
+  status.textContent = country.owner === playerCountryIso3
+    ? `${en ? 'You already control this territory.' : 'Эта территория уже принадлежит вам.'} ${en ? 'Garrison' : 'Гарнизон'}: ${country.garrison || 0}.`
+    : adjacent
+      ? (en ? 'A connected front is available.' : 'Есть доступный соседний участок фронта.')
+      : (en ? 'No friendly land border. You cannot open a front here.' : 'Нет сухопутной границы с вашими территориями: открыть фронт нельзя.');
+  frontStatus.classList.toggle('hidden', !front);
+  if (front) {
+    const percent = Math.round(front.progress);
+    const label = front.attacking ? (en ? 'Offensive in progress' : 'Наступление идёт') : (en ? 'Front established' : 'Фронт создан');
+    const supply = Math.round((front.supply ?? warfare.getSupplyRatio(playerCountryIso3, country.iso3)) * 100);
+    const units = front.brigades || [];
+    const deployedMen = units.reduce((sum, brigade) => sum + brigade.men, 0);
+    const averageOrganization = units.length ? Math.round(units.reduce((sum, brigade) => sum + brigade.organization, 0) / units.length) : 0;
+    frontStatus.innerHTML = `<strong>${label}</strong><br>${en ? 'Front progress' : 'Продвижение фронта'}: ${percent}%<br>${en ? 'Supply' : 'Снабжение'}: ${supply}%<br>${en ? 'Brigades' : 'Бригады'}: ${units.length}/5 · ${en ? 'strength' : 'состав'} ${deployedMen}<br>${en ? 'Organization' : 'Организация'}: ${averageOrganization}%<div class="front-progress"><span style="width:${percent}%"></span></div>`;
+  }
+}
+
+function closeForeignCountryMenu() {
+  if (!foreignCountryPanel) return;
+  foreignCountryPanel.classList.remove('visible');
+  clearTimeout(foreignMenuHideTimer);
+  foreignMenuHideTimer = setTimeout(() => foreignCountryPanel.classList.add('hidden'), 400);
+  foreignCountry = null;
+}
+
+document.getElementById('declare-war-button').addEventListener('click', () => {
+  if (!foreignCountry || !playerCountryIso3) return;
+  const result = warfare.declareWar(playerCountryIso3, foreignCountry.iso3);
+  if (!result.ok) {
+    const messages = { 'not-neighbors': 'Нужна общая граница.', 'same-owner': 'Территория уже под вашим контролем.', 'already-at-war': 'Война уже идёт.' };
+    showNotification(messages[result.reason] || 'Не удалось открыть фронт.', true);
+    return;
+  }
+  renderForeignWarfare(foreignCountry);
+  saveGame();
+});
+
+document.getElementById('attack-order-button').addEventListener('click', () => {
+  if (!foreignCountry || !playerCountryIso3) return;
+  const front = warfare.getFront(playerCountryIso3, foreignCountry.iso3);
+  if (!front) return;
+  warfare.setAttack(playerCountryIso3, foreignCountry.iso3, !front.attacking);
+  renderForeignWarfare(foreignCountry);
+  saveGame();
+});
+
+document.getElementById('deploy-brigade-button').addEventListener('click', () => {
+  if (!foreignCountry || !playerCountryIso3) return;
+  const result = warfare.deployBrigade(playerCountryIso3, foreignCountry.iso3);
+  if (!result.ok) {
+    const en = i18n.lang === 'en';
+    const messages = {
+      'no-front': en ? 'Open a front first.' : 'Сначала откройте фронт.',
+      'front-full': en ? 'This front already has five brigades.' : 'На участке уже пять бригад.',
+      'low-manpower': en ? 'Not enough manpower.' : 'Недостаточно людских ресурсов.',
+    };
+    showNotification(messages[result.reason] || (en ? 'Could not deploy a brigade.' : 'Не удалось развернуть бригаду.'), true);
+    return;
+  }
+  updateTopPanel(selectedCountry);
+  renderForeignWarfare(foreignCountry);
+  saveGame();
+});
+
+document.getElementById('end-war-button').addEventListener('click', () => {
+  if (!foreignCountry || !playerCountryIso3) return;
+  warfare.endWar(playerCountryIso3, foreignCountry.iso3);
+  renderForeignWarfare(foreignCountry);
+  saveGame();
+});
 
 function switchMenuTab(tabName) {
   currentMenuTab = tabName;
@@ -1126,6 +1522,7 @@ function handleActionClick(actionId) {
   updateTopPanel(selectedCountry);
   updateCountryCardStats(selectedCountry);
   showNotification(result.message);
+  saveGame();
 
   // После референдума сразу показываем «Обзор» с новым правителем
   if (actionId === 'referendum') {
@@ -1291,6 +1688,7 @@ function handleEnactLaw(categoryId, lawId) {
     showNotification(result.error, true);
     return;
   }
+  saveGame();
 
   hideDetailTooltip();
   updateTopPanel(selectedCountry);
@@ -1355,6 +1753,10 @@ function hideAllMenus() {
 }
 
 function showCountrySelection() {
+  resetCountryStates(createNewGameSeed());
+  warfare.reset();
+  playerCountryIso3 = null;
+  foreignCountry = null;
   menuOverlay.classList.add('hidden');
   countrySelectionOverlay.classList.remove('hidden');
   languageOverlay.classList.add('hidden');
@@ -1363,6 +1765,13 @@ function showCountrySelection() {
   game.countries.selectedCountry = null;
   selectedCountry = null;
   game.start();
+}
+
+function createNewGameSeed() {
+  const values = new Uint32Array(1);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(values);
+  else values[0] = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  return values[0] || 1;
 }
 
 function confirmCountrySelection() {
@@ -1374,6 +1783,7 @@ function confirmCountrySelection() {
   document.getElementById('treasury-panel').classList.remove('hidden');
 
   if (selectedCountryForStart) {
+    playerCountryIso3 = selectedCountryForStart.iso3;
     game.countries.selectedCountry = selectedCountryForStart.iso3;
     selectedCountry = selectedCountryForStart;
     selectedPartyId = null;
@@ -1388,22 +1798,89 @@ function confirmCountrySelection() {
   }
 
   initTimeline();
+  saveGame();
+}
+
+function saveGame() {
+  if (!playerCountryIso3) return;
+  const date = timeline?.getDate?.() || window.currentGameDate || new Date('2000-01-01T00:00:00Z');
+  const save = {
+    version: 3,
+    playerCountryIso3,
+    seed: getCountryStateSeed(),
+    date: date.toISOString(),
+    states: exportCountryStates(),
+    warfare: warfare.exportState(),
+  };
+  try {
+    localStorage.setItem('sovereign_save', JSON.stringify(save));
+    return true;
+  } catch (error) {
+    console.warn('Не удалось сохранить игру:', error);
+    return false;
+  }
+}
+
+function loadGame() {
+  let raw;
+  try {
+    raw = localStorage.getItem('sovereign_save');
+  } catch (error) {
+    console.warn('Не удалось прочитать сохранение:', error);
+    return false;
+  }
+  if (!raw) return false;
+  try {
+    const save = JSON.parse(raw);
+    if (![1, 2, 3].includes(save.version) || typeof save.playerCountryIso3 !== 'string' || !save.states || typeof save.states !== 'object' || Array.isArray(save.states)) return false;
+    if (!Number.isFinite(Date.parse(save.date))) return false;
+    const country = game.countries.countries.get(save.playerCountryIso3);
+    if (!country) return false;
+    resetCountryStates(save.version >= 3 && Number.isFinite(save.seed) ? save.seed : 0);
+    importCountryStates(save.states);
+    warfare.importState(save.warfare);
+    playerCountryIso3 = save.playerCountryIso3;
+    selectedCountry = country;
+    game.countries.selectedCountry = country.iso3;
+    selectedPartyId = null;
+    hideAllMenus();
+    game.start();
+    initTimeline(save.date);
+    document.getElementById('timeline').classList.remove('hidden');
+    document.getElementById('country-top-panel').classList.remove('hidden');
+    document.getElementById('treasury-panel').classList.remove('hidden');
+    updateTopPanel(country);
+    openPendingPeaceConference();
+    saveGame();
+    return true;
+  } catch (error) {
+    console.warn('Не удалось загрузить сохранение:', error);
+    return false;
+  }
 }
 
 // ---------- Обработчики меню ----------
 
 document.getElementById('menu-start').addEventListener('click', showCountrySelection);
 
+document.getElementById('timeline-save').addEventListener('click', () => {
+  const saved = saveGame();
+  showNotification(saved
+    ? (i18n.lang === 'ru' ? 'Игра сохранена.' : 'Game saved.')
+    : (i18n.lang === 'ru' ? 'Не удалось сохранить игру.' : 'Could not save the game.'), !saved);
+});
+
 document.getElementById('menu-load').addEventListener('click', () => {
-  const saved = localStorage.getItem('sovereign_save');
+  let saved;
+  try {
+    saved = localStorage.getItem('sovereign_save');
+  } catch (error) {
+    alert('Не удалось прочитать сохранение.');
+    return;
+  }
   if (saved) {
     if (confirm('Найдено сохранение. Загрузить?')) {
-      hideAllMenus();
-      game.start();
-      initTimeline();
-      document.getElementById('timeline').classList.remove('hidden');
-      document.getElementById('country-top-panel').classList.remove('hidden');
-      document.getElementById('treasury-panel').classList.remove('hidden');
+      if (!loadGame()) alert('Сохранение повреждено или создано в несовместимой версии игры.');
     }
   } else {
     alert('Сохранений не найдено.');
@@ -1427,6 +1904,7 @@ document.getElementById('card-deselect').addEventListener('click', () => {
 });
 
 cardConfirmBtn.addEventListener('click', confirmCountrySelection);
+foreignCountryCloseBtn.addEventListener('click', closeForeignCountryMenu);
 document.getElementById('language-back').addEventListener('click', showMainMenu);
 
 document.getElementById('top-panel-flag').addEventListener('click', openCountryMenu);
@@ -1465,8 +1943,10 @@ function getLoadedCountryIds() {
   return Array.from(game.countries.countries.keys());
 }
 
-function initTimeline() {
+function initTimeline(startDate = null) {
+  if (timeline) timeline.stop();
   timeline = new Timeline({
+    currentDate: startDate,
     onTimeChange: handleTimeChange,
     onSpeedChange: (speed) => {
       console.log(`Скорость изменена: ${speed}×`);
@@ -1509,7 +1989,9 @@ function handleTimeChange(date) {
   // Часовой цикл: только полит. очки (стабильность/поддержка/призывники не тикают)
   for (let h = 0; h < hoursPassed; h++) {
     for (const iso3 of countryIds) runHourlyCycle(iso3);
+    warfare.advanceHour();
   }
+  openPendingPeaceConference();
 
   // Дневной цикл: доход в казну + изменение популярности партий
   let daysPassed = 0;
@@ -1521,8 +2003,11 @@ function handleTimeChange(date) {
   }
   lastGameDay = dayIndex;
   lastGameHour = hourIndex;
+  saveGame();
 
   if (!selectedCountry) return;
+
+  if (foreignCountry) renderForeignWarfare(foreignCountry);
 
   updateTopPanel(selectedCountry);
 

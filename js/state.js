@@ -21,8 +21,10 @@ import {
   getPartyById,
   getPartyEffectTotals,
 } from './game.config.js';
+import { createCountryPartyCatalog, getNationalName } from './country-profiles.js';
 
 const stateCache = new Map();
+let activeGameSeed = 0;
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -37,34 +39,7 @@ function hashString(str) {
   return Math.abs(hash);
 }
 
-const LEADER_GIVEN_NAMES = {
-  male: ['Александр', 'Андрей', 'Борис', 'Вадим', 'Валерий', 'Василий', 'Виктор', 'Владимир', 'Георгий', 'Даниил', 'Дмитрий', 'Евгений', 'Иван', 'Игорь', 'Константин', 'Лев', 'Максим', 'Михаил', 'Николай', 'Олег', 'Павел', 'Пётр', 'Роман', 'Сергей', 'Станислав', 'Тимур', 'Фёдор', 'Юрий', 'Ярослав', 'Арсений'],
-  female: ['Александра', 'Алина', 'Алёна', 'Анна', 'Валентина', 'Варвара', 'Вера', 'Виктория', 'Галина', 'Дарья', 'Екатерина', 'Елена', 'Ирина', 'Кира', 'Ксения', 'Лариса', 'Лидия', 'Любовь', 'Мария', 'Надежда', 'Наталья', 'Ольга', 'Полина', 'Раиса', 'Светлана', 'Тамара', 'Татьяна', 'Ульяна', 'Юлия', 'Яна'],
-};
-const LEADER_SURNAMES = ['Агапов', 'Алексеев', 'Андреев', 'Белов', 'Богданов', 'Борисов', 'Васильев', 'Виноградов', 'Волков', 'Воробьёв', 'Гаврилов', 'Голубев', 'Горбачёв', 'Громов', 'Давыдов', 'Данилов', 'Дорофеев', 'Егоров', 'Ершов', 'Жуков', 'Захаров', 'Зорин', 'Ильин', 'Казаков', 'Калинин', 'Карпов', 'Климов', 'Ковалёв', 'Комаров', 'Кондратьев', 'Королёв', 'Котов', 'Крылов', 'Кузнецов', 'Лазарев', 'Лебедев', 'Макаров', 'Мартынов', 'Медведев', 'Миронов', 'Михайлов', 'Морозов', 'Назаров', 'Никитин', 'Орлов', 'Осипов', 'Павлов', 'Петров', 'Поляков', 'Попов', 'Романов', 'Савельев', 'Семёнов', 'Сидоров', 'Смирнов', 'Соколов', 'Соловьёв', 'Степанов', 'Тарасов', 'Титов', 'Фёдоров', 'Филиппов', 'Харитонов', 'Цветков', 'Чернов', 'Шестаков', 'Щербаков', 'Яковлев'];
-
-function getCountryLeaderName(iso3, party) {
-  const feminine = /Анна|Мария|Ольга/.test(party.leader.name);
-  const givenNames = LEADER_GIVEN_NAMES[feminine ? 'female' : 'male'];
-  const seed = hashString(iso3);
-  const given = givenNames[seed % givenNames.length];
-  const fatherName = LEADER_GIVEN_NAMES.male[Math.floor(seed / givenNames.length) % LEADER_GIVEN_NAMES.male.length];
-  const patronymicStem = fatherName.replace(/ий$/, 'и').replace(/й$/, 'е').replace(/ь$/, '');
-  const patronymic = `${patronymicStem}${feminine ? 'евна' : 'евич'}`;
-  const surname = LEADER_SURNAMES[Math.floor(seed / (givenNames.length * LEADER_GIVEN_NAMES.male.length)) % LEADER_SURNAMES.length];
-  return `${given} ${patronymic} ${feminine ? surname + 'а' : surname}`;
-}
-
-const PARTY_PORTRAITS = {
-  national_revival: 'portraits/men/National Revival/leader.jpg',
-  social_democratic_union: 'portraits/women/Social Democrats/leader.jpg',
-  liberal_front: 'portraits/men/Liberal Front/leader.jpg',
-  people_labour: "portraits/women/People's Labour/leader.jpg",
-  order_and_law: 'portraits/men/Order and Law/leader.jpg',
-  green_alternative: 'portraits/women/Greens/leader.jpg',
-};
-
-// Детерминированный генератор: одна и та же страна всегда получает одинаковые стартовые данные
+// Генератор: стартовые данные страны зависят от seed текущей партии
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function random() {
@@ -139,7 +114,8 @@ function applyPartyInstantEffects(state, party) {
 }
 
 function createState(iso3) {
-  const rng = mulberry32(hashString(iso3));
+  const rng = mulberry32(hashString(`${iso3}:${activeGameSeed}`));
+  const partyCatalog = createCountryPartyCatalog(iso3, activeGameSeed);
 
   const baseStability = 45 + Math.floor(rng() * 45); // 45..89
   const baseSupport = 30 + Math.floor(rng() * 50);   // 30..79
@@ -149,7 +125,7 @@ function createState(iso3) {
   const politicalPoints = Math.round(50 + rng() * 50); // 50..100
 
   // Стартовая поддержка партий: базовые значения + небольшой детерминированный разброс
-  const rawSupport = PARTIES.map((party) =>
+  const rawSupport = partyCatalog.map((party) =>
     Math.max(1, party.baseSupport + (rng() - 0.5) * 8)
   );
   const normalizedSupport = normalizeSupportValues(rawSupport);
@@ -168,11 +144,16 @@ function createState(iso3) {
     support: clamp(baseSupport, 0, 100),
     manpower: baseManpower,
     laws: { ...DEFAULT_STARTING_LAWS },
-    parties: PARTIES.map((party, index) => ({
+    parties: partyCatalog.map((party, index) => ({
       id: party.id,
       support: normalizedSupport[index],
     })),
-    rulingPartyId: PARTIES[rulingIndex].id,
+    partyCatalog,
+    rulingPartyId: partyCatalog[rulingIndex].id,
+    leader: {
+      name: partyCatalog[rulingIndex].leader.name,
+      portrait: partyCatalog[rulingIndex].leader.portrait,
+    },
     // Активные кампании: partyId -> [{ perDay, remainingDays }]
     boosts: {},
   };
@@ -199,17 +180,79 @@ export function getCountryState(iso3) {
   return stateCache.get(iso3);
 }
 
+export function resetCountryStates(seed = 0) {
+  activeGameSeed = Number.isFinite(seed) ? seed >>> 0 : 0;
+  stateCache.clear();
+}
+
+export function getCountryStateSeed() {
+  return activeGameSeed;
+}
+
+export function exportCountryStates() {
+  return Object.fromEntries(Array.from(stateCache, ([iso3, state]) => {
+    const saved = JSON.parse(JSON.stringify(state));
+    saved.partyCatalog = state.partyCatalog.map((party) => ({
+      id: party.id,
+      name: party.name,
+      shortName: party.shortName,
+      leader: { ...party.leader },
+    }));
+    return [iso3, saved];
+  }));
+}
+
+export function importCountryStates(states) {
+  stateCache.clear();
+  if (!states || typeof states !== 'object' || Array.isArray(states)) return;
+  for (const [iso3, saved] of Object.entries(states)) {
+    if (!saved || typeof saved !== 'object' || saved.iso3 !== iso3) continue;
+    const freshState = createState(iso3);
+    const savedCatalog = Array.isArray(saved.partyCatalog) ? saved.partyCatalog : [];
+    const partyCatalog = savedCatalog.length >= 3 && savedCatalog.every((party) => getPartyById(party.id))
+      ? savedCatalog.map((party) => {
+        const template = getPartyById(party.id);
+        return { ...template, ...party, leader: { ...template.leader, ...party.leader } };
+      })
+      : freshState.partyCatalog;
+    const catalogIds = new Set(partyCatalog.map((party) => party.id));
+    const previousPartyValues = new Map((Array.isArray(saved.parties) ? saved.parties : []).map((party) => [party.id, party.support]));
+    const parties = partyCatalog.map((party) => ({
+      id: party.id,
+      support: Number.isFinite(previousPartyValues.get(party.id))
+        ? previousPartyValues.get(party.id)
+        : freshState.parties.find((entry) => entry.id === party.id)?.support ?? 0,
+    }));
+    const rulingPartyId = catalogIds.has(saved.rulingPartyId)
+      ? saved.rulingPartyId
+      : freshState.rulingPartyId;
+    const rulingParty = partyCatalog.find((party) => party.id === rulingPartyId);
+    stateCache.set(iso3, {
+      ...saved,
+      partyCatalog,
+      parties,
+      rulingPartyId,
+      leader: {
+        name: savedCatalog.length && typeof saved.leader?.name === 'string' ? saved.leader.name : rulingParty.leader.name,
+        portrait: savedCatalog.length && typeof saved.leader?.portrait === 'string' ? saved.leader.portrait : rulingParty.leader.portrait,
+      },
+      laws: saved.laws && typeof saved.laws === 'object' ? saved.laws : { ...DEFAULT_STARTING_LAWS },
+      boosts: saved.boosts && typeof saved.boosts === 'object' ? saved.boosts : {},
+    });
+  }
+}
+
 // ===== Правитель, партии и политический курс =====
 
 export function getRulingParty(state) {
-  return getPartyById(state.rulingPartyId) || PARTIES[0];
+  return state.partyCatalog?.find((party) => party.id === state.rulingPartyId) || getPartyById(state.rulingPartyId) || PARTIES[0];
 }
 
 export function getPartyRows(iso3) {
   const state = getCountryState(iso3);
   const displayed = getDisplayedSupports(state);
 
-  const rows = PARTIES.map((party, index) => ({
+  const rows = (state.partyCatalog || PARTIES).map((party, index) => ({
     ...party,
     support: displayed[index],
     rawSupport: state.parties[index]?.support ?? 0,
@@ -223,7 +266,7 @@ export function getPartyRows(iso3) {
 
 export function getPartySupport(iso3, partyId) {
   const state = getCountryState(iso3);
-  const index = PARTIES.findIndex((party) => party.id === partyId);
+  const index = state.partyCatalog.findIndex((party) => party.id === partyId);
   if (index === -1) return 0;
   return getDisplayedSupports(state)[index] ?? 0;
 }
@@ -239,9 +282,9 @@ export function getRuler(iso3) {
   );
 
   return {
-    name: getCountryLeaderName(iso3, party),
+    name: state.leader?.name || party.leader.name,
     role: party.leader.role,
-    portrait: PARTY_PORTRAITS[party.id] || party.leader.portrait || '',
+    portrait: state.leader?.portrait || party.leader.portrait || '',
     popularity,
     loyalty,
     party,
@@ -409,7 +452,7 @@ export function runDailyCycle(iso3) {
   state.treasury = Math.max(0, state.treasury + income);
 
   // 2. Меняем популярность партий: базовый дрейф + активные кампании
-  const deltas = new Map(PARTIES.map((party) => [party.id, party.dailySupport || 0]));
+  const deltas = new Map(state.partyCatalog.map((party) => [party.id, party.dailySupport || 0]));
 
   for (const [partyId, boosts] of Object.entries(state.boosts)) {
     const active = boosts.filter((boost) => boost.remainingDays > 0);
@@ -445,7 +488,7 @@ function spendPoliticalPoints(state, cost) {
 
 export function boostPartyPopularity(iso3, partyId) {
   const state = getCountryState(iso3);
-  const party = getPartyById(partyId);
+  const party = state.partyCatalog.find((item) => item.id === partyId);
   const action = ACTIONS.boostPopularity;
 
   if (!party) return { ok: false, error: 'Партия не найдена.' };
@@ -471,7 +514,7 @@ export function boostPartyPopularity(iso3, partyId) {
 
 export function conductRaids(iso3, partyId) {
   const state = getCountryState(iso3);
-  const party = getPartyById(partyId);
+  const party = state.partyCatalog.find((item) => item.id === partyId);
   const action = ACTIONS.raids;
 
   if (!party) return { ok: false, error: 'Партия не найдена.' };
@@ -526,9 +569,13 @@ export function conductReferendum(iso3) {
 
   const previousParty = getRulingParty(state);
   const winnerRow = info.topParty;
-  const winner = getPartyById(winnerRow.id);
+  const winner = state.partyCatalog.find((party) => party.id === winnerRow.id);
 
   state.rulingPartyId = winner.id;
+  state.leader = {
+    name: winner.leader.name,
+    portrait: winner.leader.portrait || '',
+  };
   applyPartyInstantEffects(state, winner);
 
   return {

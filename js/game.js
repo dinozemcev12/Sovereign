@@ -75,8 +75,10 @@ export class Game {
     const country = this.countries.getCountryAt(x, y);
     if (country) {
       this.countries.selectedCountry = country.iso3;
+      const claims = this.options.territorialClaims?.() || [];
+      const territoryOwner = this.countries.getTerritoryOwnerAt(x, y, country.iso3, claims);
       if (typeof this.options.onCountrySelect === 'function') {
-        this.options.onCountrySelect(country);
+        this.options.onCountrySelect(country, territoryOwner);
       }
     } else {
       this.countries.selectedCountry = null;
@@ -87,6 +89,7 @@ export class Game {
   }
 
   start() {
+    if (this.running) return;
     this.running = true;
     this.lastTime = performance.now();
     requestAnimationFrame(this._loop);
@@ -122,7 +125,7 @@ export class Game {
     const speed = 600; // пикселей мира в секунду
 
     // Перетаскивание мышью
-    if (input.pointerDown) {
+    if (input.pointerDown && !this.options.disableMapDrag?.()) {
       const d = input.consumeDrag();
       const dx = -d.x / map.zoom;
       const dy = -d.y / map.zoom;
@@ -137,7 +140,7 @@ export class Game {
 
     // Ховер над страной
     if (this.countries.ready) {
-      const hovered = this.countries.getCountryAt(input.mouse.x, input.mouse.y);
+      const hovered = this.countries.getCountryAt(input.mouse.x, input.mouse.y, this.options.territorialClaims?.() || []);
       this.countries.hoveredCountry = hovered ? hovered.iso3 : null;
     }
 
@@ -152,6 +155,10 @@ export class Game {
 
     this.map.draw(ctx);
     this.countries.draw(ctx);
+    this.options.onTerritoriesDraw?.(ctx);
+    this.countries.drawPoliticalBorders(ctx, this.options.territorialClaims?.() || []);
+    this.countries.drawLabels(ctx, this.options.territorialClaims?.() || []);
     this.cities.draw(ctx);
+    this.options.onOverlayDraw?.(ctx);
   }
 }

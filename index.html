@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="foreign-country.css" />
 </head>
 <body>
 
@@ -173,6 +174,70 @@
     </div>
   </div>
 
+  <!-- Иностранная страна -->
+  <section class="foreign-country-panel hidden" id="foreign-country-panel" aria-labelledby="foreign-country-title">
+    <div class="country-menu-header">
+      <h2 class="menu-title" id="foreign-country-title" data-i18n="foreign-country">Иностранное государство</h2>
+      <button class="card-close-btn" id="foreign-country-close" type="button" data-i18n="close">Закрыть</button>
+    </div>
+    <div class="foreign-country-content">
+      <div class="leader-section">
+        <div class="leader-portrait" id="foreign-leader-portrait"><div class="leader-placeholder">👤</div></div>
+        <div class="leader-info">
+          <span class="leader-party-badge" id="foreign-leader-party">—</span>
+          <h3 id="foreign-leader-name">—</h3>
+          <p id="foreign-leader-role" data-i18n="leader-title">Правитель</p>
+          <div class="leader-stats">
+            <div class="leader-stat"><span class="leader-stat-label" data-i18n="popularity">Популярность</span><span class="leader-stat-value" id="foreign-leader-popularity">—</span></div>
+            <div class="leader-stat"><span class="leader-stat-label" data-i18n="loyalty">Лояльность</span><span class="leader-stat-value" id="foreign-leader-loyalty">—</span></div>
+          </div>
+        </div>
+      </div>
+      <section class="foreign-diplomacy-section" aria-labelledby="foreign-diplomacy-title">
+        <h3 id="foreign-diplomacy-title" data-i18n="diplomacy-actions">Дипломатические действия</h3>
+        <p class="foreign-diplomacy-hint" id="war-status">Для объявления войны нужны общая граница и соседство.</p>
+        <div class="front-status hidden" id="front-status"></div>
+        <div class="foreign-diplomacy-actions">
+          <button class="action-btn" type="button" disabled data-i18n="improve-relations">Улучшить отношения</button>
+          <button class="action-btn" type="button" disabled data-i18n="propose-alliance">Предложить альянс</button>
+          <button class="action-btn danger" id="declare-war-button" type="button">Объявить войну</button>
+          <button class="action-btn" id="deploy-brigade-button" type="button" disabled>Развернуть бригаду</button>
+          <button class="action-btn" id="attack-order-button" type="button" disabled>Начать наступление</button>
+          <button class="action-btn" id="end-war-button" type="button" disabled>Завершить войну</button>
+          <button class="action-btn danger" type="button" disabled data-i18n="impose-sanctions">Ввести санкции</button>
+          <button class="action-btn danger" type="button" disabled data-i18n="worsen-relations">Ухудшить отношения</button>
+          <button class="action-btn" type="button" disabled data-i18n="offer-trade">Предложить торговлю</button>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section class="peace-conference-panel hidden" id="peace-conference-panel" aria-labelledby="peace-conference-title">
+    <header class="peace-conference-header">
+      <div>
+        <span class="peace-kicker" id="peace-conference-kicker">Захваченная территория</span>
+        <h2 id="peace-conference-title">Мирная конференция</h2>
+      </div>
+      <span class="peace-status-dot" aria-hidden="true"></span>
+    </header>
+    <p class="peace-conference-help" id="peace-conference-help">Выдели страну кликом или обведи область на карте. Можно передать целую страну либо провести новую границу рисунком.</p>
+    <div class="peace-selection-toolbar">
+      <button class="action-btn" id="peace-draw-button" type="button">Обвести территорию</button>
+      <button class="action-btn" id="peace-clear-selection" type="button">Снять выделение</button>
+    </div>
+    <div class="peace-selection-list" id="peace-selected-list">Ничего не выделено</div>
+    <label class="peace-recipient-label" for="peace-recipient">Кому передать</label>
+    <select class="peace-recipient" id="peace-recipient"></select>
+    <div class="peace-settlement-actions">
+      <button class="action-btn" id="peace-transfer-selected" type="button" disabled>Передать выделенные страны</button>
+      <button class="action-btn" id="peace-vassalize-selected" type="button" disabled>Создать вассала</button>
+      <button class="action-btn" id="peace-independence-selected" type="button" disabled>Вернуть независимость</button>
+      <button class="action-btn" id="peace-transfer-drawn" type="button" disabled>Передать область по рисунку</button>
+    </div>
+    <p class="peace-conference-hint" id="peace-drawn-hint">Линия по рисунку создаёт новую границу внутри захваченной страны.</p>
+    <button class="menu-btn peace-finish-button" id="peace-finish-button" type="button">Заключить мир</button>
+  </section>
+
   <!-- Выбор языка (подменю) -->
   <div class="menu-overlay hidden" id="language-menu-overlay">
     <div class="menu-panel language-panel">
@@ -249,6 +314,7 @@
     <div class="timeline-container">
       <div class="timeline-date" id="timeline-date">1 января 2000, 00:00</div>
       <div class="timeline-controls">
+        <button class="timeline-btn" id="timeline-save" type="button" data-i18n="save-game" title="Сохранить игру">Сохранить</button>
         <button class="timeline-btn" id="timeline-pause" aria-label="Пауза" title="Пауза (Пробел)">
           <svg class="btn-icon icon-pause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
           <svg class="btn-icon icon-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none"><polygon points="5,3 19,12 5,21"/></svg>

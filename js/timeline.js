@@ -8,7 +8,7 @@
 export class Timeline {
   constructor(options = {}) {
     this.startDate = new Date('2000-01-01T00:00:00Z');
-    this.currentDate = new Date(this.startDate);
+    this.currentDate = options.currentDate ? new Date(options.currentDate) : new Date(this.startDate);
     this.speed = 1; // 1x, 2x, 3x, 4x, 5x
     this.isPaused = false;
     this.lastTimestamp = 0;

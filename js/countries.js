@@ -51,6 +51,7 @@ export class CountryLayer {
     };
 
     this.hoveredCountry = null;
+    this._claimAdjustedLabelSignature = null;
     this.selectedCountry = null;
     this.currentLang = options.language || 'en'; // Текущий язык для подписей
 
@@ -514,6 +515,146 @@ export class CountryLayer {
     this.pathCache.clear();
     this._areaCache.clear();
     if (this._bboxCache) this._bboxCache.clear();
+    this._borderSegmentsCache = null;
+    this._politicalBorderSignature = null;
+  }
+
+  _getBorderSegments() {
+    if (this._borderSegmentsCache) return this._borderSegmentsCache;
+    const segments = new Map();
+    const pointKey = ([lon, lat]) => `${Math.round(lon * 1000)},${Math.round(lat * 1000)}`;
+    for (const [iso3, feature] of this.boundaries) {
+      const geometry = feature.geometry;
+      const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
+        : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+      for (const polygon of polygons) for (let ringIndex = 0; ringIndex < polygon.length; ringIndex++) {
+        const ring = polygon[ringIndex];
+        if (ring.length < 3) continue;
+        const projectedRing = this._projectCoords(ring);
+        let signedArea = 0;
+        for (let i = 0; i < projectedRing.length; i++) {
+          const a = projectedRing[i];
+          const b = projectedRing[(i + 1) % projectedRing.length];
+          signedArea += a[0] * b[1] - b[0] * a[1];
+        }
+        const interiorSide = (signedArea >= 0 ? 1 : -1) * (ringIndex === 0 ? 1 : -1);
+        for (let i = 1; i < ring.length; i++) {
+          const rawA = ring[i - 1], rawB = ring[i];
+          const keyA = pointKey(rawA), keyB = pointKey(rawB);
+          if (keyA === keyB) continue;
+          const forward = keyA < keyB;
+          const key = forward ? `${keyA}|${keyB}` : `${keyB}|${keyA}`;
+          if (!segments.has(key)) {
+            segments.set(key, {
+              a: projectedRing[forward ? i - 1 : i],
+              b: projectedRing[forward ? i : i - 1],
+              owners: new Map(),
+            });
+          }
+          const segment = segments.get(key);
+          if (!segment.owners.has(iso3)) segment.owners.set(iso3, interiorSide * (forward ? 1 : -1));
+        }
+      }
+    }
+    this._borderSegmentsCache = [...segments.values()];
+    return this._borderSegmentsCache;
+  }
+
+  _claimOwnerAtWorld(iso3, x, y, claimsByCountry) {
+    const country = this.countries.get(iso3);
+    const claims = claimsByCountry.get(iso3) || [];
+    for (let claimIndex = claims.length - 1; claimIndex >= 0; claimIndex--) {
+      const claim = claims[claimIndex];
+      const polygon = claim.polygon;
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const a = polygon[i], b = polygon[j];
+        if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      }
+      if (inside) return claim.owner;
+    }
+    return country?.owner || iso3;
+  }
+
+  _getClaimCuts(a, b, claims) {
+    if (!claims?.length) return [0, 1];
+    const rx = b[0] - a[0], ry = b[1] - a[1];
+    const cuts = [0, 1];
+    for (const claim of claims) {
+      const polygon = claim.polygon;
+      for (let i = 0; i < polygon.length; i++) {
+        const c = polygon[i], d = polygon[(i + 1) % polygon.length];
+        const sx = d.x - c.x, sy = d.y - c.y;
+        const denominator = rx * sy - ry * sx;
+        if (Math.abs(denominator) < 1e-8) continue;
+        const qx = c.x - a[0], qy = c.y - a[1];
+        const t = (qx * sy - qy * sx) / denominator;
+        const u = (qx * ry - qy * rx) / denominator;
+        if (t > 1e-8 && t < 1 - 1e-8 && u >= 0 && u <= 1) cuts.push(t);
+      }
+    }
+    cuts.sort((x, y) => x - y);
+    return cuts.filter((value, index) => index === 0 || value - cuts[index - 1] > 1e-7);
+  }
+
+  drawPoliticalBorders(ctx, claims = []) {
+    if (!this.ready || !this.map.ready) return;
+    const map = this.map;
+    const zoom = map.zoom;
+    const claimsByCountry = new Map();
+    for (const claim of claims) {
+      if (!claim.polygon || claim.polygon.length < 3) continue;
+      if (!claimsByCountry.has(claim.countryIso3)) claimsByCountry.set(claim.countryIso3, []);
+      claimsByCountry.get(claim.countryIso3).push(claim);
+    }
+    const signature = `${[...this.countries.values()].map((country) => `${country.iso3}=${country.owner}`).join(',')}|${claims.map((claim) => `${claim.id}:${claim.owner}:${claim.polygon?.length || 0}`).join(';')}`;
+    if (signature !== this._politicalBorderSignature) {
+      const path = new Path2D();
+      for (const segment of this._getBorderSegments()) {
+        const owners = [...segment.owners.entries()];
+        const dx = segment.b[0] - segment.a[0], dy = segment.b[1] - segment.a[1];
+        const length = Math.hypot(dx, dy);
+        if (!length) continue;
+        const relevantClaims = owners.flatMap(([iso3]) => claimsByCountry.get(iso3) || []);
+        const cuts = this._getClaimCuts(segment.a, segment.b, relevantClaims);
+        for (let i = 1; i < cuts.length; i++) {
+          const start = cuts[i - 1], end = cuts[i];
+          const midX = segment.a[0] + dx * (start + end) / 2;
+          const midY = segment.a[1] + dy * (start + end) / 2;
+          if (owners.length === 1) {
+            const [iso3, side] = owners[0];
+            const x = midX - dy / length * side * 2;
+            const y = midY + dx / length * side * 2;
+            if (this._claimOwnerAtWorld(iso3, x, y, claimsByCountry) !== (this.countries.get(iso3)?.owner || iso3)) continue;
+            path.moveTo(segment.a[0] + dx * start, segment.a[1] + dy * start);
+            path.lineTo(segment.a[0] + dx * end, segment.a[1] + dy * end);
+            continue;
+          }
+          const effectiveOwners = new Set();
+          for (const [iso3, side] of owners) {
+            const x = midX - dy / length * side * 2;
+            const y = midY + dx / length * side * 2;
+            effectiveOwners.add(this._claimOwnerAtWorld(iso3, x, y, claimsByCountry));
+            if (effectiveOwners.size > 1) break;
+          }
+          if (effectiveOwners.size < 2) continue;
+          path.moveTo(segment.a[0] + dx * start, segment.a[1] + dy * start);
+          path.lineTo(segment.a[0] + dx * end, segment.a[1] + dy * end);
+        }
+      }
+      this._politicalBorderPath = path;
+      this._politicalBorderSignature = signature;
+    }
+    ctx.save();
+    ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-map.camera.x, -map.camera.y);
+    ctx.strokeStyle = this.style.borderColor;
+    ctx.lineWidth = this.style.borderWidth / zoom;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke(this._politicalBorderPath);
+    ctx.restore();
   }
 
   _getOrCreatePath(iso3) {
@@ -591,6 +732,113 @@ export class CountryLayer {
     }
   }
 
+  setCaptureProgress(iso3, progress, attackerIso3) {
+    const country = this.countries.get(iso3);
+    if (!country) return;
+    if (progress === null || !Number.isFinite(progress)) {
+      country.captureFront = null;
+      return;
+    }
+    const previousProgress = country.captureFront?.attackerIso3 === attackerIso3
+      ? country.captureFront.progress
+      : progress;
+    const speed = window.timeline?.getSpeed?.() || 1;
+    const hoursPerSecond = speed === 4 ? 10 : speed === 5 ? 20 : speed;
+    country.captureFront = {
+      progress: Math.max(0, Math.min(100, progress)),
+      previousProgress,
+      attackerIso3,
+      updatedAt: performance.now(),
+      stepDuration: 1000 / hoursPerSecond,
+    };
+  }
+
+  _clipPolygonByProjection(polygon, directionX, directionY, limit) {
+    const result = [];
+    for (let i = 0; i < polygon.length; i++) {
+      const current = polygon[i];
+      const next = polygon[(i + 1) % polygon.length];
+      const currentValue = current.x * directionX + current.y * directionY - limit;
+      const nextValue = next.x * directionX + next.y * directionY - limit;
+      const currentInside = currentValue <= 0;
+      const nextInside = nextValue <= 0;
+      if (currentInside) result.push(current);
+      if (currentInside !== nextInside) {
+        const ratio = currentValue / (currentValue - nextValue);
+        result.push({ x: current.x + (next.x - current.x) * ratio, y: current.y + (next.y - current.y) * ratio });
+      }
+    }
+    return result;
+  }
+
+  _drawCaptureFront(ctx, country, path, zoom) {
+    const front = country.captureFront;
+    if (!front || front.progress <= 0) return;
+    const attacker = this.countries.get(front.attackerIso3);
+    const bbox = this._getCountryBBox(country.iso3, country);
+    if (!attacker?.centroid || !bbox) return;
+
+    let dx = country.centroid.x - attacker.centroid.x;
+    let dy = country.centroid.y - attacker.centroid.y;
+    const magnitude = Math.hypot(dx, dy);
+    if (!magnitude) return;
+    dx /= magnitude;
+    dy /= magnitude;
+
+    const bounds = [
+      { x: bbox.minX, y: bbox.minY }, { x: bbox.maxX, y: bbox.minY },
+      { x: bbox.maxX, y: bbox.maxY }, { x: bbox.minX, y: bbox.maxY },
+    ];
+    const projections = bounds.map((point) => point.x * dx + point.y * dy);
+    const min = Math.min(...projections);
+    const max = Math.max(...projections);
+    const interpolation = Math.max(0, Math.min(1, (performance.now() - front.updatedAt) / front.stepDuration));
+    const visualProgress = front.previousProgress + (front.progress - front.previousProgress) * interpolation;
+    const progress = Math.max(0, Math.min(1, visualProgress / 100));
+    const limit = min + (max - min) * progress;
+    const sweep = this._clipPolygonByProjection(bounds, dx, dy, limit);
+    if (sweep.length < 3) return;
+
+    const attackColor = this._getCountryColor(front.attackerIso3);
+    const opacity = 0.18 + 0.32 * Math.sin(Math.PI * progress);
+    ctx.save();
+    ctx.clip(path);
+    ctx.beginPath();
+    ctx.moveTo(sweep[0].x, sweep[0].y);
+    for (let i = 1; i < sweep.length; i++) ctx.lineTo(sweep[i].x, sweep[i].y);
+    ctx.closePath();
+    ctx.fillStyle = this._hexToRgba(attackColor, opacity);
+    ctx.fill();
+
+    const intersections = [];
+    for (let i = 0; i < bounds.length; i++) {
+      const a = bounds[i], b = bounds[(i + 1) % bounds.length];
+      const pa = projections[i], pb = projections[(i + 1) % bounds.length];
+      if ((pa - limit) * (pb - limit) > 0 || pa === pb) continue;
+      const t = (limit - pa) / (pb - pa);
+      if (t >= 0 && t <= 1) intersections.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+    if (intersections.length >= 2) {
+      const bandWidth = Math.max(10 / zoom, (max - min) * 0.012);
+      const gradient = ctx.createLinearGradient(
+        intersections[0].x - dx * bandWidth, intersections[0].y - dy * bandWidth,
+        intersections[0].x + dx * bandWidth, intersections[0].y + dy * bandWidth
+      );
+      gradient.addColorStop(0, 'rgba(255,190,90,0)');
+      gradient.addColorStop(0.5, 'rgba(255,226,154,0.95)');
+      gradient.addColorStop(1, 'rgba(255,190,90,0)');
+      ctx.beginPath();
+      ctx.moveTo(intersections[0].x, intersections[0].y);
+      ctx.lineTo(intersections[1].x, intersections[1].y);
+      ctx.strokeStyle = gradient;
+      ctx.lineWidth = Math.max(7 / zoom, 1);
+      ctx.shadowColor = '#ffc76a';
+      ctx.shadowBlur = 16 / zoom;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /**
    * Изменить геометрию границы (после войны/договора)
    * @param {string} iso3 - код страны
@@ -617,7 +865,7 @@ export class CountryLayer {
   /**
    * Получить страну по координатам экрана (для ховера/клика)
    */
-  getCountryAt(screenX, screenY) {
+  getCountryAt(screenX, screenY, claims = []) {
     if (!this.ready || !this.map.ready || !this.canvas) return null;
 
     const map = this.map;
@@ -628,10 +876,38 @@ export class CountryLayer {
     // Проверяем страны в обратном порядке (последние сверху)
     for (const [iso3, country] of this.countries) {
       if (this._pointInCountry(country, worldX, worldY)) {
+        for (let i = claims.length - 1; i >= 0; i--) {
+          const claim = claims[i];
+          if (claim.countryIso3 === iso3 && claim.owner !== iso3 && this._pointInClaim(claim, worldX, worldY)) {
+            return this.countries.get(claim.owner) || country;
+          }
+        }
         return country;
       }
     }
     return null;
+  }
+
+  getTerritoryOwnerAt(screenX, screenY, countryIso3, claims = this.territorialClaims || []) {
+    const country = this.countries.get(countryIso3);
+    if (!country || !this.canvas || !this.map.zoom) return country?.owner || countryIso3;
+    const worldX = (screenX - this.canvas.width / 2) / this.map.zoom + this.map.camera.x;
+    const worldY = (screenY - this.canvas.height / 2) / this.map.zoom + this.map.camera.y;
+    for (let i = claims.length - 1; i >= 0; i--) {
+      const claim = claims[i];
+      if (claim.countryIso3 !== countryIso3 || !claim.polygon?.length) continue;
+      if (this._pointInClaim(claim, worldX, worldY)) return claim.owner;
+    }
+    return country.owner || country.iso3;
+  }
+
+  _pointInClaim(claim, x, y) {
+    let inside = false;
+    for (let i = 0, j = claim.polygon.length - 1; i < claim.polygon.length; j = i++) {
+      const a = claim.polygon[i], b = claim.polygon[j];
+      if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
   }
 
   // Проверка попадания точки в страну (без зависимости от контекста)
@@ -673,6 +949,91 @@ export class CountryLayer {
     return inside;
   }
 
+  getCountriesInPolygon(polygon) {
+    if (!Array.isArray(polygon) || polygon.length < 3) return [];
+    const xs = polygon.map((point) => point.x);
+    const ys = polygon.map((point) => point.y);
+    const bounds = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    const pointInside = (x, y) => {
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const a = polygon[i], b = polygon[j];
+        if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      }
+      return inside;
+    };
+    const result = [];
+    for (const [iso3, country] of this.countries) {
+      const box = this._getCountryBBox(iso3, country);
+      if (!box || box.maxX < bounds.minX || box.minX > bounds.maxX || box.maxY < bounds.minY || box.minY > bounds.maxY) continue;
+      let intersects = pointInside(country.centroid.x, country.centroid.y);
+      const sampleStep = Math.max(1, Math.floor(polygon.length / 48));
+      if (!intersects) {
+        for (let i = 0; i < polygon.length; i += sampleStep) {
+          const point = polygon[i];
+          if (this._pointInCountry(country, point.x, point.y)) { intersects = true; break; }
+        }
+      }
+      if (!intersects) {
+        const rings = this._getPolygons(country.geometry);
+        const step = Math.max(1, Math.ceil(rings.reduce((sum, ring) => sum + ring.length, 0) / 256));
+        for (const ring of rings) {
+          for (let i = 0; i < ring.length; i += step) {
+            if (pointInside(ring[i][0], ring[i][1])) { intersects = true; break; }
+          }
+          if (intersects) break;
+        }
+      }
+      if (intersects) result.push(iso3);
+    }
+    return result;
+  }
+
+  drawTerritorialClaims(ctx, claims = []) {
+    if (!this.ready || !claims.length) return;
+    const map = this.map;
+    ctx.save();
+    ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
+    ctx.scale(map.zoom, map.zoom);
+    ctx.translate(-map.camera.x, -map.camera.y);
+    if (!this.claimPathCache) this.claimPathCache = new Map();
+    for (const claim of claims) {
+      if (!claim.polygon || claim.polygon.length < 3) continue;
+      let cached = this.claimPathCache.get(claim.id);
+      if (!cached) {
+        const fillPath = new Path2D();
+        fillPath.moveTo(claim.polygon[0].x, claim.polygon[0].y);
+        for (let i = 1; i < claim.polygon.length; i++) fillPath.lineTo(claim.polygon[i].x, claim.polygon[i].y);
+        fillPath.closePath();
+        cached = fillPath;
+        this.claimPathCache.set(claim.id, fillPath);
+      }
+      const country = this.countries.get(claim.countryIso3);
+      if (!country) continue;
+      const countryPath = this._getOrCreatePath(claim.countryIso3);
+      if (!countryPath) continue;
+      ctx.save();
+      ctx.clip(countryPath);
+      // Clear the former owner's tint inside the claim, then apply the same
+      // opacity used for the new owner's country fill.
+      ctx.save();
+      ctx.clip(cached);
+      // draw() expects screen coordinates and installs its own world transform.
+      // Reset the existing world transform first; the clip stays fixed on canvas.
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.map.draw(ctx);
+      ctx.restore();
+      ctx.fillStyle = this._hexToRgba(this._getCountryColor(claim.owner), this._computeFillOpacity(map.zoom));
+      ctx.fill(cached);
+      // Граница переданного участка становится частью новой границы владельца.
+      ctx.strokeStyle = this.style.borderColor;
+      ctx.lineWidth = this.style.borderWidth / map.zoom;
+      ctx.stroke(cached);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   // === Отрисовка ===
 
   draw(ctx) {
@@ -691,12 +1052,90 @@ export class CountryLayer {
       this._drawCountry(ctx, country, zoom);
     }
 
-    // Подписи (показывать при зуме < 60%, размывать от 50% до 60%)
-    if (zoom < this.style.labelMaxZoom) {
-      this._drawLabels(ctx, zoom);
+    ctx.restore();
+  }
+
+  drawLabels(ctx, claims = []) {
+    if (!this.ready || !this.map.ready || this.map.zoom >= this.style.labelMaxZoom) return;
+    this._updateClaimAdjustedLabels(claims);
+    const map = this.map;
+    ctx.save();
+    ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
+    ctx.scale(map.zoom, map.zoom);
+    ctx.translate(-map.camera.x, -map.camera.y);
+    this._drawLabels(ctx, map.zoom);
+    ctx.restore();
+  }
+
+  _updateClaimAdjustedLabels(claims) {
+    const signature = claims.map((claim) => `${claim.id}:${claim.countryIso3}:${claim.owner}:${claim.polygon?.length || 0}`).join('|');
+    if (signature === this._claimAdjustedLabelSignature) return;
+    this._claimAdjustedLabelSignature = signature;
+    if (!claims.length) {
+      for (const [iso3, country] of this.countries) {
+        const label = this.labels.get(iso3);
+        if (label && country.centroid) { label.x = country.centroid.x; label.y = country.centroid.y; }
+      }
+      this._invalidatePathCache();
+      return;
     }
 
-    ctx.restore();
+    const affected = new Set();
+    for (const claim of claims) {
+      if (claim.owner !== claim.countryIso3) {
+        affected.add(claim.countryIso3);
+        affected.add(claim.owner);
+      }
+    }
+    const centers = new Map([...affected].map((iso3) => [iso3, { x: 0, y: 0, n: 0 }]));
+    const addPoint = (iso3, x, y) => {
+      const center = centers.get(iso3);
+      if (center) { center.x += x; center.y += y; center.n++; }
+    };
+    const resolution = 64;
+    for (const iso3 of affected) {
+      const country = this.countries.get(iso3);
+      if (!country?.geometry) continue;
+      const rings = this._getPolygons(country.geometry);
+      if (!rings.length) continue;
+      const box = this._getCountryBBox(iso3, country);
+      if (!box) continue;
+      for (let iy = 0; iy < resolution; iy++) for (let ix = 0; ix < resolution; ix++) {
+        const x = box.minX + (ix + 0.5) / resolution * (box.maxX - box.minX);
+        const y = box.minY + (iy + 0.5) / resolution * (box.maxY - box.minY);
+        if (!rings.some((ring) => this._pointInPolygon(x, y, ring))) continue;
+        let owner = iso3;
+        for (let i = claims.length - 1; i >= 0; i--) {
+          const claim = claims[i];
+          if (claim.countryIso3 === iso3 && this._pointInClaim(claim, x, y)) { owner = claim.owner; break; }
+        }
+        addPoint(owner, x, y);
+      }
+    }
+    // Add samples from transferred polygons to recipients, even when they lie
+    // outside the recipient's original geometry.
+    const sampledClaims = new Set();
+    for (const claim of claims) {
+      if (!centers.has(claim.owner) || !claim.polygon?.length) continue;
+      const claimKey = `${claim.owner}:${claim.polygon.map((p) => `${p.x},${p.y}`).join(';')}`;
+      if (sampledClaims.has(claimKey)) continue;
+      sampledClaims.add(claimKey);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const point of claim.polygon) {
+        minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+      }
+      for (let iy = 0; iy < resolution; iy++) for (let ix = 0; ix < resolution; ix++) {
+        const x = minX + (ix + 0.5) / resolution * (maxX - minX);
+        const y = minY + (iy + 0.5) / resolution * (maxY - minY);
+        if (this._pointInClaim(claim, x, y)) addPoint(claim.owner, x, y);
+      }
+    }
+    for (const [iso3, center] of centers) {
+      if (!center.n) continue;
+      const label = this.labels.get(iso3);
+      if (label) { label.x = center.x / center.n; label.y = center.y / center.n; }
+    }
   }
 
   _drawCountry(ctx, country, zoom) {
@@ -709,7 +1148,7 @@ export class CountryLayer {
     const intensity = country.conflictIntensity;
 
     // Цвет страны (детерминированный по ISO коду)
-    const countryColor = this._getCountryColor(country.iso3);
+    const countryColor = this._getCountryColor(country.owner || country.iso3);
     // Заливка зависит от зума: 70% при малом, плавно до 20% при приближении
     const fillColor = this._hexToRgba(countryColor, this._computeFillOpacity(zoom));
     
@@ -719,31 +1158,33 @@ export class CountryLayer {
     ctx.lineWidth = this.style.borderWidth / zoom;
     
     if (isHovered || isSelected) {
-      // Заливка не меняется — обычная заливка страны
       ctx.fillStyle = fillColor;
       ctx.fill(path);
-      // Границы становятся очень яркими
-      ctx.strokeStyle = '#ffff00';
-      ctx.lineWidth = (this.style.hoverStrokeWidth * 1.5) / zoom;
-      ctx.stroke(path);
+      ctx.fillStyle = isSelected ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.025)';
+      ctx.fill(path);
+      // Выбор подсвечивает заливку, сохраняя исходный контур и обычную толщину линии.
     } else if (isDisputed) {
-      // Оспариваемая территория — пульсирующая граница
-      const alpha = 0.3 + 0.4 * intensity * (0.5 + 0.5 * Math.sin(Date.now() / 200));
-      ctx.strokeStyle = `rgba(255, 100, 0, ${alpha})`;
-      ctx.lineWidth = (this.style.borderWidth * (1 + intensity)) / zoom;
-      ctx.setLineDash([5 / zoom, 5 / zoom]);
-      ctx.stroke(path);
-      ctx.setLineDash([]);
-      
-      // Тонкая заливка цвета конфликта
-      ctx.fillStyle = `rgba(255, 100, 0, ${0.08 * intensity})`;
+      // Конфликт меняет заливку, но не форму и не толщину государственной границы.
+      ctx.fillStyle = fillColor;
+      ctx.fill(path);
+      const pulse = 0.035 + 0.025 * (0.5 + 0.5 * Math.sin(Date.now() / 350));
+      ctx.fillStyle = `rgba(255, 145, 75, ${pulse * intensity})`;
       ctx.fill(path);
     } else {
       // Обычная страна — заливка своим цветом, граница единым цветом
       ctx.fillStyle = fillColor;
       ctx.fill(path);
-      ctx.strokeStyle = this.style.borderColor;
-      ctx.stroke(path);
+    }
+
+    this._drawCaptureFront(ctx, country, path, zoom);
+
+    if (country.captureFlashUntil > Date.now()) {
+      const remaining = (country.captureFlashUntil - Date.now()) / 1400;
+      ctx.save();
+      ctx.clip(path);
+      ctx.fillStyle = `rgba(255, 224, 142, ${remaining * 0.12})`;
+      ctx.fill(path);
+      ctx.restore();
     }
   }
 

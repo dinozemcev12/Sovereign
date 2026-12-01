@@ -1,0 +1,66 @@
+.foreign-country-panel {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(440px, 95vw);
+  height: 100vh;
+  z-index: 660;
+  display: flex;
+  flex-direction: column;
+  color: #eee;
+  background: rgba(17, 18, 22, 0.98);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 8px 0 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  transform: translateX(-100%);
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.foreign-country-panel.visible { transform: translateX(0); visibility: visible; opacity: 1; pointer-events: auto; }
+.foreign-country-panel.hidden { visibility: hidden; opacity: 0; pointer-events: none; }
+.foreign-country-content { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 24px; }
+.foreign-diplomacy-section { padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.1); }
+.foreign-diplomacy-section h3 { margin: 0; font-size: 0.95rem; }
+.foreign-diplomacy-hint { margin: 8px 0 14px; color: #8e96a3; font-size: 0.75rem; }
+.foreign-diplomacy-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.foreign-diplomacy-actions .action-btn:disabled { opacity: 0.48; cursor: not-allowed; box-shadow: none; }
+.front-status { padding: 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; background: rgba(255,255,255,.04); color: #d8dee9; font-size: .8rem; line-height: 1.6; }
+.front-status.hidden { display: none; }
+.front-progress { height: 7px; margin-top: 8px; overflow: hidden; border-radius: 8px; background: rgba(255,255,255,.12); }
+.front-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#db8d42,#e7c36b); transition: width .3s; }
+
+.peace-conference-panel {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 720;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(470px, 96vw);
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 22px;
+  color: #f2f0e9;
+  background: rgba(19, 20, 23, .97);
+  border-right: 1px solid rgba(255,255,255,.14);
+  box-shadow: 10px 0 42px rgba(0,0,0,.45);
+  backdrop-filter: blur(14px);
+}
+.peace-conference-panel.hidden { display: none; }
+.peace-conference-header { display: flex; align-items: center; justify-content: space-between; }
+.peace-conference-header h2 { margin: 5px 0 0; font-size: 1.25rem; }
+.peace-kicker { color: #e8bd73; font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; }
+.peace-status-dot { width: 10px; height: 10px; border-radius: 50%; background: #e7ad55; box-shadow: 0 0 16px #e7ad55; }
+.peace-conference-help,.peace-conference-hint { margin: 0; color: #a6a8ac; font-size: .8rem; line-height: 1.55; }
+.peace-selection-toolbar,.peace-settlement-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.peace-selection-toolbar .action-btn,.peace-settlement-actions .action-btn { min-height: 42px; font-size: .76rem; }
+.peace-selection-list { min-height: 54px; max-height: 120px; overflow-y: auto; padding: 10px 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; color: #d5d5d0; font-size: .78rem; line-height: 1.55; }
+.peace-recipient-label { margin-bottom: -9px; color: #d6d4cd; font-size: .75rem; }
+.peace-recipient { min-height: 40px; padding: 7px 10px; border: 1px solid rgba(255,255,255,.16); border-radius: 7px; color: #f2f0e9; background: #292a2d; }
+.peace-finish-button { min-height: 48px; margin-top: auto; background: linear-gradient(115deg,#b87931,#e1b864); color: #171615; }
+.peace-drawing-active { cursor: crosshair !important; }
+.peace-drawing-active:active { cursor: crosshair !important; }
+
+@media (max-width: 520px) {
+  .foreign-diplomacy-actions { grid-template-columns: 1fr; }
+  .foreign-country-content { padding: 14px; }
+}
