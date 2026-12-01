@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
 
@@ -102,6 +102,7 @@
             <div class="leader-placeholder">👤</div>
           </div>
           <div class="leader-info">
+            <span class="leader-party-badge" id="leader-party">—</span>
             <h3 id="leader-name">—</h3>
             <p id="leader-title" data-i18n="leader-title">Правитель</p>
             <div class="leader-stats">
@@ -133,29 +134,38 @@
       <!-- Вкладка: Политика -->
       <div class="menu-tab-panel" id="tab-politics">
         <div class="politics-section">
-          <h4 data-i18n="government-type">Тип правительства</h4>
-          <div class="government-info" id="government-info">
-            <p id="government-type-text">—</p>
-            <p id="government-ideology" class="ideology-tag">—</p>
+          <div class="politics-section-head">
+            <h4 data-i18n="parties">Партии</h4>
+            <span class="politics-hint" data-i18n="party-select-hint">Выберите партию для действий</span>
           </div>
-          <h4 data-i18n="political-reforms">Политические реформы</h4>
-          <div class="reform-list" id="political-reforms-list">
+          <div class="politics-party-list" id="politics-party-list">
             <!-- Заполняется JS -->
+          </div>
+        </div>
+        <div class="politics-actions-section">
+          <div class="politics-selected" id="politics-selected"></div>
+          <div class="politics-actions">
+            <button class="action-btn" id="action-boost" type="button" data-action="boost_popularity"></button>
+            <button class="action-btn danger" id="action-raids" type="button" data-action="raids"></button>
+            <button class="action-btn referendum" id="action-referendum" type="button" data-action="referendum"></button>
           </div>
         </div>
       </div>
 
       <!-- Вкладка: Законы -->
       <div class="menu-tab-panel" id="tab-laws">
-        <div class="laws-category">
-          <h4 data-i18n="manpower-laws">Законы о людских ресурсах</h4>
-          <div class="law-group" id="manpower-laws">
-            <!-- Заполняется JS -->
-          </div>
+        <div class="law-stats" id="law-stats">
+          <!-- Заполняется JS -->
         </div>
         <div class="laws-category">
           <h4 data-i18n="economy-laws">Экономические законы</h4>
           <div class="law-group" id="economy-laws">
+            <!-- Заполняется JS -->
+          </div>
+        </div>
+        <div class="laws-category">
+          <h4 data-i18n="manpower-laws">Законы о людских ресурсах</h4>
+          <div class="law-group" id="manpower-laws">
             <!-- Заполняется JS -->
           </div>
         </div>
@@ -179,6 +189,9 @@
   <!-- Подсказка при наведении -->
   <div class="tooltip" id="tooltip" style="display: none;"></div>
 
+  <!-- Подробная подсказка по закону -->
+  <div class="law-tooltip" id="law-tooltip" role="tooltip"></div>
+
   <!-- Верхняя панель страны (слева сверху) — скрыта до выбора страны -->
   <div class="country-top-panel hidden" id="country-top-panel">
     <div class="top-panel-content">
@@ -188,6 +201,7 @@
           <div class="stat-item">
             <span class="stat-label" data-i18n="political-points">Полит. очки</span>
             <span class="stat-value" id="stat-political-points">0</span>
+            <span class="stat-per-hour" id="stat-pp-per-hour">+0.2/ч</span>
           </div>
           <div class="stat-item">
             <span class="stat-label" data-i18n="stability">Стабильность</span>
@@ -219,6 +233,14 @@
         <span class="treasury-label" data-i18n="daily-income">Доход в день</span>
         <span class="treasury-value income-positive" id="daily-income">+$0</span>
       </div>
+      <div class="treasury-row treasury-row-sub">
+        <span class="treasury-label" data-i18n="laws-effect">Законы</span>
+        <span class="treasury-modifier neutral" id="income-laws-modifier">0%</span>
+      </div>
+      <div class="treasury-row treasury-row-sub">
+        <span class="treasury-label" data-i18n="party-effect">Партия</span>
+        <span class="treasury-modifier neutral" id="income-party-modifier">0%</span>
+      </div>
     </div>
   </div>
 
@@ -243,6 +265,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=5"></script>
+  <script type="module" src="js/main.js?v=11"></script>
 </body>
 </html>
