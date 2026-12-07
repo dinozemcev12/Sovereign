@@ -352,6 +352,7 @@ document.getElementById('peace-transfer-drawn').addEventListener('click', () => 
     army._cityControlVersion++;
     army.cityControl.clear();
   }
+  game.cities?.syncCapitals(game.countries);
   renderPeaceConferencePanel();
   saveGame();
   showNotification('Границы изменены по проведённой линии.');
@@ -370,6 +371,7 @@ document.getElementById('peace-finish-button').addEventListener('click', () => {
     army._cityControlVersion++;
     army.cityControl.clear();
   }
+  game.cities?.syncCapitals(game.countries);
   activePeaceConference = null;
   setPeaceDrawingMode(false);
   document.getElementById('peace-conference-panel').classList.add('hidden');
@@ -1783,6 +1785,7 @@ function showCountrySelection() {
   resetCountryStates(createNewGameSeed());
   warfare.reset();
   army.reset();
+  game.cities?.syncCapitals(game.countries);
   playerCountryIso3 = null;
   foreignCountry = null;
   menuOverlay.classList.add('hidden');
@@ -1875,6 +1878,7 @@ function loadGame() {
     importCountryStates(save.states);
     warfare.importState(save.warfare);
     army.importState(save.army);
+    game.cities?.syncCapitals(game.countries);
     playerCountryIso3 = save.playerCountryIso3;
     army.playerIso3 = playerCountryIso3;
     if (!save.army || !Array.isArray(save.army.units)) {

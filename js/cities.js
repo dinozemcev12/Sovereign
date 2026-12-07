@@ -113,6 +113,7 @@ export class CitiesLayer {
       countryName: props.adm0name || '',
       region: props.adm1name || '',
       isCapital,
+      wasCapital: isCapital,
       isAdminCapital,
       scalerank,
       featurecla: props.featurecla || '',
@@ -139,6 +140,23 @@ export class CitiesLayer {
         label.name = (lang === 'ru' && city.nameRu) ? city.nameRu : city.name;
         label.nameRu = city.nameRu;
       }
+    }
+  }
+
+  // Снимает статус столицы у городов аннексированных или отрезанных территорий
+  syncCapitals(countriesLayer) {
+    if (!this.ready || !countriesLayer?.ready) return;
+    for (const city of this.cities.values()) {
+      if (!city.wasCapital) continue;
+      const orig = countriesLayer.countries.get(city.country);
+      const stillCapital = Boolean(
+        orig &&
+        orig.owner === city.country &&
+        countriesLayer._pointInCountry(orig, city.x, city.y)
+      );
+      city.isCapital = stillCapital;
+      const label = this.labels.get(city.id);
+      if (label) label.isCapital = stillCapital;
     }
   }
 

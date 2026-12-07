@@ -120,8 +120,8 @@ function createState(iso3) {
   const baseStability = 45 + Math.floor(rng() * 45); // 45..89
   const baseSupport = 30 + Math.floor(rng() * 50);   // 30..79
   const baseManpower = 40 + Math.floor(rng() * 80);  // 40..119
-  const baseIncome = Math.round((1 + rng() * 4) * 1_000_000); // 1..5 млн
-  const treasury = Math.round((100 + rng() * 900) * 1_000_000); // 100..1000 млн
+  const baseIncome = Math.round((100 + rng() * 400) * 1_000); // 100..500 тыс.
+  const treasury = Math.round((10 + rng() * 90) * 1_000_000); // 10..100 млн
   const politicalPoints = Math.round(50 + rng() * 50); // 50..100
 
   // Стартовая поддержка партий: базовые значения + небольшой детерминированный разброс

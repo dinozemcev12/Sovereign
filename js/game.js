@@ -38,6 +38,7 @@ export class Game {
       },
       onReady: () => {
         console.log('CitiesLayer готов');
+        this.cities.syncCapitals?.(this.countries);
       }
     });
 
@@ -46,6 +47,7 @@ export class Game {
       this.map._clampCamera();
       if (this.countries.ready) {
         this.countries.reproject();
+        this.cities?.syncCapitals?.(this.countries);
       }
       if (this.cities.ready) {
         // CitiesLayer не требует репроекции (координаты уже в проекции карты)
