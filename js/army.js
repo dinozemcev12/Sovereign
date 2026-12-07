@@ -63,6 +63,7 @@ export class ArmyManager {
 
     this.units = [];
     this.selectedIds = new Set();
+    this.activeBattles = [];
     this.nextId = 1;
     this.cityControl = new Map(); // cityId -> ownerIso3
     this.occupiedCells = new Map(); // "gx,gy" -> { owner, targetIso3 }
@@ -81,6 +82,7 @@ export class ArmyManager {
   reset() {
     this.units = [];
     this.selectedIds.clear();
+    this.activeBattles = [];
     this.nextId = 1;
     this.cityControl.clear();
     this._cityControlVersion++;
@@ -457,6 +459,17 @@ export class ArmyManager {
       const nextX = clamp(unit.x + (dx / dist) * moveLen, 0, this.map.width);
       const nextY = clamp(unit.y + (dy / dist) * moveLen, 0, this.map.height);
 
+      // Упор на линии контакта: ближний бой останавливает прохождение сквозь врага
+      if (unit.order !== 'retreat' && unit.type !== 'artillery' && unit.inCombat) {
+        const blockedByEnemy = this.units.some((other) => {
+          if (other.men <= 0 || !this.areAtWar(unit.owner, other.owner)) return false;
+          const curD = Math.hypot(other.x - unit.x, other.y - unit.y);
+          const nextD = Math.hypot(other.x - nextX, other.y - nextY);
+          return curD <= 20 && nextD < curD;
+        });
+        if (blockedByEnemy) continue;
+      }
+
       if (this._canUnitEnterWorld(unit.owner, nextX, nextY)) {
         unit.x = nextX;
         unit.y = nextY;
@@ -490,8 +503,11 @@ export class ArmyManager {
     }
 
     // 3. Бои между враждебными бригадами
+    this.activeBattles = [];
     const casualties = new Map();
     const orgLoss = new Map();
+    const pairs = [];
+    const engagedCount = new Map();
 
     for (let i = 0; i < this.units.length; i++) {
       const a = this.units[i];
@@ -507,36 +523,60 @@ export class ArmyManager {
 
         a.inCombat = true;
         b.inCombat = true;
-
-        const stateA = this.getCountryState(a.owner);
-        const stateB = this.getCountryState(b.owner);
-
-        const powerA = this._calcCombatPower(a, specA, stateA, dist <= specA.range);
-        const powerB = this._calcCombatPower(b, specB, stateB, dist <= specB.range);
-
-        const dmgToB = clamp((powerA / Math.max(1, powerB)) * 0.9, 0.2, 2.8);
-        const dmgToA = clamp((powerB / Math.max(1, powerA)) * 0.9, 0.2, 2.8);
-
-        casualties.set(b.id, (casualties.get(b.id) || 0) + dmgToB);
-        casualties.set(a.id, (casualties.get(a.id) || 0) + dmgToA);
-        orgLoss.set(b.id, (orgLoss.get(b.id) || 0) + dmgToB * 4.2);
-        orgLoss.set(a.id, (orgLoss.get(a.id) || 0) + dmgToA * 4.2);
-
-        a.experience = clamp(a.experience + 0.4, 0, 100);
-        b.experience = clamp(b.experience + 0.4, 0, 100);
+        engagedCount.set(a.id, (engagedCount.get(a.id) || 0) + 1);
+        engagedCount.set(b.id, (engagedCount.get(b.id) || 0) + 1);
+        pairs.push({ a, b, specA, specB, dist });
       }
+    }
+
+    for (const { a, b, specA, specB, dist } of pairs) {
+      const stateA = this.getCountryState(a.owner);
+      const stateB = this.getCountryState(b.owner);
+      const flankA = engagedCount.get(a.id) || 1;
+      const flankB = engagedCount.get(b.id) || 1;
+
+      const powerA = this._calcCombatPower(a, b, specA, stateA, dist <= specA.range, dist, flankA);
+      const powerB = this._calcCombatPower(b, a, specB, stateB, dist <= specB.range, dist, flankB);
+
+      const dmgToB = clamp((powerA / Math.max(1, powerB)) * 0.65, 0.15, 1.8);
+      const dmgToA = clamp((powerB / Math.max(1, powerA)) * 0.65, 0.15, 1.8);
+
+      casualties.set(b.id, (casualties.get(b.id) || 0) + dmgToB);
+      casualties.set(a.id, (casualties.get(a.id) || 0) + dmgToA);
+      orgLoss.set(b.id, (orgLoss.get(b.id) || 0) + dmgToB * 4.5);
+      orgLoss.set(a.id, (orgLoss.get(a.id) || 0) + dmgToA * 4.5);
+
+      a.experience = clamp(a.experience + 0.45, 0, 100);
+      b.experience = clamp(b.experience + 0.45, 0, 100);
+
+      this.activeBattles.push({
+        ax: a.x, ay: a.y, bx: b.x, by: b.y,
+        aOwner: a.owner, bOwner: b.owner,
+        aType: a.type, bType: b.type,
+        ratio: powerA / Math.max(0.1, powerA + powerB),
+      });
     }
 
     for (const unit of this.units) {
       if (casualties.has(unit.id)) {
-        unit.men = Math.max(0, unit.men - casualties.get(unit.id));
-        unit.organization = clamp(unit.organization - orgLoss.get(unit.id), 0, 100);
+        const encMult = unit.encircled ? 1.5 : 1;
+        unit.men = Math.max(0, unit.men - casualties.get(unit.id) * encMult);
+        unit.organization = clamp(unit.organization - orgLoss.get(unit.id) * encMult, 0, 100);
         if (unit.organization < 15 && unit.men > 0 && unit.order !== 'retreat') {
-          unit.order = 'retreat';
           const nearest = this._getNearestFriendlyCity(unit);
-          unit.target = nearest ? { x: nearest.city.x, y: nearest.city.y } : null;
-          unit.entrench = 0;
+          const retreatPath = nearest ? this._computePath(unit.x, unit.y, nearest.city.x, nearest.city.y, unit.owner) : null;
+          if (retreatPath) {
+            unit.order = 'retreat';
+            unit.target = { x: nearest.city.x, y: nearest.city.y };
+            unit.waypoints = retreatPath;
+            unit.entrench = 0;
+            unit.encircled = false;
+          } else {
+            unit.encircled = true;
+          }
         }
+      } else {
+        unit.encircled = false;
       }
     }
 
@@ -577,15 +617,25 @@ export class ArmyManager {
     this._processCityCaptures();
   }
 
-  _calcCombatPower(unit, spec, state, inRange) {
+  _calcCombatPower(unit, enemy, spec, state, inRange, dist, flankCount = 1) {
     if (!inRange) return 0.1;
     const isDefending = unit.order === 'hold';
-    const baseRole = isDefending ? spec.defense * (1 + (unit.entrench / 100) * 0.4) : spec.attack;
+    let baseRole = isDefending ? spec.defense * (1 + (unit.entrench / 100) * 0.45) : spec.attack;
+
+    // Тактический баланс родов войск
+    if (unit.type === 'mechanized' && enemy.type === 'infantry' && !isDefending) {
+      baseRole *= 1.25;
+    }
+    if (enemy.type === 'artillery' && dist <= 26 && unit.type !== 'artillery') {
+      baseRole *= 1.5;
+    }
+
     const orgFactor = 0.35 + 0.65 * (unit.organization / 100);
     const expFactor = 1 + (unit.experience / 100) * 0.35;
     const supplyFactor = 0.5 + 0.5 * (unit.supply / 100);
     const moraleFactor = state ? 0.75 + (state.support || 50) / 200 : 1;
-    return Math.max(0.5, unit.men * baseRole * orgFactor * expFactor * supplyFactor * moraleFactor);
+    const flankPenalty = 1 / (1 + Math.max(0, flankCount - 1) * 0.25);
+    return Math.max(0.5, unit.men * baseRole * orgFactor * expFactor * supplyFactor * moraleFactor * flankPenalty);
   }
 
   _createVisionSprite() {
@@ -1004,14 +1054,30 @@ export class ArmyManager {
     return false;
   }
 
+  clearWarOccupation(a, b) {
+    if (!a || !b) return;
+    let removed = false;
+    for (const [key, cell] of this.occupiedCells) {
+      if ((cell.owner === a && cell.targetIso3 === b) || (cell.owner === b && cell.targetIso3 === a)) {
+        this.occupiedCells.delete(key);
+        removed = true;
+      }
+    }
+    if (removed) this._occDirty = true;
+  }
+
   _rebuildOccupationPaths() {
     this._occPathCache.clear();
     this._occDirty = false;
-    if (!this.occupiedCells.size) return;
+    if (!this.occupiedCells.size || !this.warfare.wars.size) return;
 
-    // Группируем по (targetIso3, owner)
+    // Группируем по (targetIso3, owner), отфильтровывая мирные
     const groups = new Map();
     for (const [key, cell] of this.occupiedCells) {
+      if (!this.areAtWar(cell.owner, cell.targetIso3)) {
+        this.occupiedCells.delete(key);
+        continue;
+      }
       const gKey = `${cell.targetIso3}:${cell.owner}`;
       let group = groups.get(gKey);
       if (!group) {
@@ -1106,7 +1172,7 @@ export class ArmyManager {
   }
 
   _drawOccupation(ctx, playerIso3, scale) {
-    if (!this.occupiedCells.size) return;
+    if (!this.occupiedCells.size || !this.warfare.wars.size) return;
     if (this._occDirty) this._rebuildOccupationPaths();
 
     for (const entry of this._occPathCache.values()) {
@@ -1280,6 +1346,45 @@ export class ArmyManager {
       ctx.fillStyle = ctx.strokeStyle;
       ctx.fill();
       ctx.restore();
+    }
+
+    // 1.5. Визуализация активных боёв (линии огня и маркер перевеса)
+    if (this.activeBattles?.length) {
+      const t = (Date.now() % 600) / 600;
+      for (const b of this.activeBattles) {
+        const mx = (b.ax + b.bx) * 0.5;
+        const my = (b.ay + b.by) * 0.5;
+        if (mx < view.left || mx > view.right || my < view.top || my > view.bottom) continue;
+        if (playerIso3 && !isVisibleFast(mx, my)) continue;
+
+        ctx.save();
+        // Линия огня / трассеры
+        ctx.beginPath();
+        ctx.moveTo(b.ax, b.ay);
+        ctx.lineTo(b.bx, b.by);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.setLineDash([4 * scale, 5 * scale]);
+        ctx.lineDashOffset = -t * 18 * scale;
+        ctx.stroke();
+
+        // Индикатор перевеса сил в центре боя
+        const bw = 20 * scale;
+        const bh = 4 * scale;
+        const aIsPlayer = b.aOwner === playerIso3;
+        const bIsPlayer = b.bOwner === playerIso3;
+        const leftColor = aIsPlayer ? '#3b82f6' : bIsPlayer ? '#ef4444' : '#f59e0b';
+        const rightColor = bIsPlayer ? '#3b82f6' : aIsPlayer ? '#ef4444' : '#94a3b8';
+
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(mx - bw / 2 - 1 * scale, my - bh / 2 - 1 * scale, bw + 2 * scale, bh + 2 * scale);
+        ctx.fillStyle = leftColor;
+        ctx.fillRect(mx - bw / 2, my - bh / 2, bw * b.ratio, bh);
+        ctx.fillStyle = rightColor;
+        ctx.fillRect(mx - bw / 2 + bw * b.ratio, my - bh / 2, bw * (1 - b.ratio), bh);
+        ctx.restore();
+      }
     }
 
     // 2. Значки подразделений (упрощённые тактические маркеры НАТО)

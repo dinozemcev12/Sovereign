@@ -555,10 +555,12 @@ export class CountryLayer {
               a: projectedRing[forward ? i - 1 : i],
               b: projectedRing[forward ? i : i - 1],
               owners: new Map(),
+              ownerCounts: new Map(),
             });
           }
           const segment = segments.get(key);
           if (!segment.owners.has(iso3)) segment.owners.set(iso3, interiorSide * (forward ? 1 : -1));
+          segment.ownerCounts.set(iso3, (segment.ownerCounts.get(iso3) || 0) + 1);
         }
       }
     }
@@ -629,6 +631,7 @@ export class CountryLayer {
           const midY = segment.a[1] + dy * (start + end) / 2;
           if (owners.length === 1) {
             const [iso3, side] = owners[0];
+            if ((segment.ownerCounts?.get(iso3) || 1) > 1) continue;
             const x = midX - dy / length * side * 2;
             const y = midY + dx / length * side * 2;
             if (this._claimOwnerAtWorld(iso3, x, y, claimsByCountry) !== (this.countries.get(iso3)?.owner || iso3)) continue;
@@ -1267,8 +1270,6 @@ export class CountryLayer {
 
     const isHovered = this.hoveredCountry === country.iso3;
     const isSelected = this.selectedCountry === country.iso3;
-    const isDisputed = country.disputed;
-    const intensity = country.conflictIntensity;
 
     // Цвет страны (детерминированный по ISO коду)
     const countryColor = this._getCountryColor(country.owner || country.iso3);
@@ -1280,34 +1281,12 @@ export class CountryLayer {
     ctx.lineCap = 'round';
     ctx.lineWidth = this.style.borderWidth / zoom;
     
+    ctx.fillStyle = fillColor;
+    ctx.fill(path);
+
     if (isHovered || isSelected) {
-      ctx.fillStyle = fillColor;
-      ctx.fill(path);
       ctx.fillStyle = isSelected ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.025)';
       ctx.fill(path);
-      // Выбор подсвечивает заливку, сохраняя исходный контур и обычную толщину линии.
-    } else if (isDisputed) {
-      // Конфликт меняет заливку, но не форму и не толщину государственной границы.
-      ctx.fillStyle = fillColor;
-      ctx.fill(path);
-      const pulse = 0.035 + 0.025 * (0.5 + 0.5 * Math.sin(Date.now() / 350));
-      ctx.fillStyle = `rgba(255, 145, 75, ${pulse * intensity})`;
-      ctx.fill(path);
-    } else {
-      // Обычная страна — заливка своим цветом, граница единым цветом
-      ctx.fillStyle = fillColor;
-      ctx.fill(path);
-    }
-
-    this._drawCaptureFront(ctx, country, path, zoom);
-
-    if (country.captureFlashUntil > Date.now()) {
-      const remaining = (country.captureFlashUntil - Date.now()) / 1400;
-      ctx.save();
-      ctx.clip(path);
-      ctx.fillStyle = `rgba(255, 224, 142, ${remaining * 0.12})`;
-      ctx.fill(path);
-      ctx.restore();
     }
   }
 

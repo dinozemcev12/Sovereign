@@ -359,12 +359,13 @@ document.getElementById('peace-transfer-drawn').addEventListener('click', () => 
 document.getElementById('peace-finish-button').addEventListener('click', () => {
   if (!activePeaceConference) return;
   const id = activePeaceConference.id;
+  const aggressor = activePeaceConference.aggressor;
+  const defeated = activePeaceConference.defeated;
   const territories = new Set(activePeaceConference.territories || []);
   warfare.completeConference(id);
   if (army) {
-    for (const [k, cell] of army.occupiedCells) {
-      if (territories.has(cell.targetIso3)) army.occupiedCells.delete(k);
-    }
+    for (const t of territories) army.clearWarOccupation(aggressor, t);
+    army.clearWarOccupation(aggressor, defeated);
     army._occDirty = true;
     army._cityControlVersion++;
     army.cityControl.clear();
@@ -1278,6 +1279,7 @@ document.getElementById('declare-war-button').addEventListener('click', () => {
 document.getElementById('end-war-button').addEventListener('click', () => {
   if (!foreignCountry || !playerCountryIso3) return;
   warfare.endWar(playerCountryIso3, foreignCountry.iso3);
+  army?.clearWarOccupation(playerCountryIso3, foreignCountry.iso3);
   renderForeignWarfare(foreignCountry);
   saveGame();
 });
