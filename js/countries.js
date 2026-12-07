@@ -1,3 +1,5 @@
+import { splitGeometryByPolygon } from './polybool.js';
+
 /**
  * Country Layer — отрисовка границ стран и названий поверх карты.
  * Поддерживает динамическое изменение границ (для войн).
@@ -10,6 +12,7 @@ export class CountryLayer {
     this.ctx = ctx;
     this.countries = new Map();      // iso3 -> CountryData
     this.boundaries = new Map();     // iso3 -> GeoJSON Feature
+    this.originalGeometries = new Map(); // iso3 -> исходная геометрия GeoJSON
     this.labels = new Map();         // iso3 -> {x, y, name}
     this.ready = false;
 
@@ -308,6 +311,9 @@ export class CountryLayer {
     const centroid = this._computeCentroid(geometry);
 
     this.boundaries.set(iso3, feature);
+    if (!this.originalGeometries.has(iso3)) {
+      this.originalGeometries.set(iso3, JSON.stringify(geometry));
+    }
     this.countries.set(iso3, {
       iso3,
       name,
@@ -987,6 +993,123 @@ export class CountryLayer {
       if (intersects) result.push(iso3);
     }
     return result;
+  }
+
+  _toMultiPolygonCoords(geometry) {
+    if (!geometry) return [];
+    if (geometry.type === 'Polygon') return [geometry.coordinates];
+    if (geometry.type === 'MultiPolygon') return geometry.coordinates.slice();
+    return [];
+  }
+
+  _setCountryGeometry(iso3, newGeometry) {
+    const country = this.countries.get(iso3);
+    const feature = this.boundaries.get(iso3);
+    if (!country || !feature) return;
+    feature.geometry = newGeometry;
+    country.geometry = newGeometry;
+    country.centroid = this._computeCentroid(newGeometry);
+    const label = this.labels.get(iso3);
+    if (label) {
+      label.x = country.centroid.x;
+      label.y = country.centroid.y;
+    }
+  }
+
+  /**
+   * Реально вырезает нарисованную область (в мировых px) из страны sourceIso3
+   * и присоединяет её к геометрии recipientIso3.
+   */
+  transferPolygonArea(sourceIso3, recipientIso3, worldPolygon) {
+    if (!sourceIso3 || !recipientIso3 || sourceIso3 === recipientIso3) return false;
+    const source = this.countries.get(sourceIso3);
+    const recipient = this.countries.get(recipientIso3);
+    if (!source || !recipient || !Array.isArray(worldPolygon) || worldPolygon.length < 3) return false;
+
+    const lonMin = this.map.lonMin;
+    const lonSpan = this.map.lonMax - this.map.lonMin;
+    const latMax = this.map.latMax;
+    const latSpan = this.map.latMax - this.map.latMin;
+
+    const clipRing = worldPolygon.map((pt) => [
+      lonMin + (pt.x / this.map.width) * lonSpan,
+      latMax - (pt.y / this.map.height) * latSpan,
+    ]);
+
+    const { insidePolygons, outsidePolygons } = splitGeometryByPolygon(source.geometry, clipRing);
+    if (!insidePolygons.length) return false;
+
+    this._setCountryGeometry(sourceIso3, {
+      type: 'MultiPolygon',
+      coordinates: outsidePolygons,
+    });
+
+    const recipientCoords = this._toMultiPolygonCoords(recipient.geometry);
+    this._setCountryGeometry(recipientIso3, {
+      type: 'MultiPolygon',
+      coordinates: [...recipientCoords, ...insidePolygons],
+    });
+
+    this._invalidatePathCache();
+    return true;
+  }
+
+  /**
+   * Полностью объединяет геометрию страны sourceIso3 с recipientIso3.
+   */
+  mergeCountryInto(sourceIso3, recipientIso3) {
+    if (!sourceIso3 || !recipientIso3 || sourceIso3 === recipientIso3) return false;
+    const source = this.countries.get(sourceIso3);
+    const recipient = this.countries.get(recipientIso3);
+    if (!source || !recipient) return false;
+
+    const srcCoords = this._toMultiPolygonCoords(source.geometry);
+    if (!srcCoords.length) return false;
+
+    const dstCoords = this._toMultiPolygonCoords(recipient.geometry);
+    this._setCountryGeometry(recipientIso3, {
+      type: 'MultiPolygon',
+      coordinates: [...dstCoords, ...srcCoords],
+    });
+    this._setCountryGeometry(sourceIso3, {
+      type: 'MultiPolygon',
+      coordinates: [],
+    });
+    source.owner = recipientIso3;
+    this._invalidatePathCache();
+    return true;
+  }
+
+  resetGeometries() {
+    for (const [iso3, raw] of this.originalGeometries) {
+      try {
+        this._setCountryGeometry(iso3, JSON.parse(raw));
+      } catch {}
+    }
+    this._invalidatePathCache();
+  }
+
+  exportGeometries() {
+    const changed = {};
+    for (const [iso3, country] of this.countries) {
+      const orig = this.originalGeometries.get(iso3);
+      const cur = JSON.stringify(country.geometry);
+      if (orig && cur !== orig) {
+        changed[iso3] = country.geometry;
+      }
+    }
+    return changed;
+  }
+
+  importGeometries(saved) {
+    this.resetGeometries();
+    if (!saved || typeof saved !== 'object') return;
+    for (const [iso3, geom] of Object.entries(saved)) {
+      if (geom && (geom.type === 'Polygon' || geom.type === 'MultiPolygon')) {
+        this._setCountryGeometry(iso3, geom);
+      }
+    }
+    this._invalidatePathCache();
   }
 
   drawTerritorialClaims(ctx, claims = []) {

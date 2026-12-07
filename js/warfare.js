@@ -105,11 +105,15 @@ export class Warfare {
   settleDrawnArea(conferenceId, polygon, recipient) {
     const conference = this.conferences.find((item) => item.id === conferenceId);
     if (!conference || !this.countryLayer.countries.has(recipient) || !Array.isArray(polygon) || polygon.length < 3) return false;
-    const affected = this.countryLayer.getCountriesInPolygon(polygon)
-      .filter((iso3) => conference.territories.includes(iso3));
+    const affected = [];
+    for (const iso3 of conference.territories) {
+      if (this.countryLayer.transferPolygonArea?.(iso3, recipient, polygon)) {
+        affected.push(iso3);
+      }
+    }
     if (!affected.length) return false;
-    if (!conference.areaSettlements) conference.areaSettlements = [];
-    conference.areaSettlements.push({ polygon, recipient, territories: affected });
+    conference.hasAreaChanges = true;
+    this.neighbors = null;
     return affected;
   }
 
@@ -128,8 +132,10 @@ export class Warfare {
     for (const settlement of conference.fullSettlements || []) {
       const country = this.countryLayer.countries.get(settlement.territory);
       if (!country) continue;
-      if (settlement.mode === 'transfer') this.countryLayer.setOwner(settlement.territory, settlement.recipient);
-      else if (settlement.mode === 'vassal') {
+      if (settlement.mode === 'transfer') {
+        this.countryLayer.mergeCountryInto?.(settlement.territory, settlement.recipient);
+        this.countryLayer.setOwner(settlement.territory, settlement.recipient);
+      } else if (settlement.mode === 'vassal') {
         this.countryLayer.setOwner(settlement.territory, country.originalOwner);
         this.vassals.set(settlement.territory, settlement.recipient);
       } else {
@@ -137,16 +143,7 @@ export class Warfare {
         this.vassals.delete(settlement.territory);
       }
     }
-    for (const settlement of conference.areaSettlements || []) {
-      for (const countryIso3 of settlement.territories) {
-        this.territorialClaims.push({
-          id: `${conference.id}:${countryIso3}:${this.territorialClaims.length}`,
-          countryIso3,
-          owner: settlement.recipient,
-          polygon: settlement.polygon,
-        });
-      }
-    }
+    this.neighbors = null;
     this.conferences.splice(index, 1);
     return true;
   }
@@ -157,7 +154,9 @@ export class Warfare {
     this.conferences = [];
     this.territorialClaims = [];
     this.vassals.clear();
+    this.neighbors = null;
     this.countryLayer.claimPathCache?.clear();
+    this.countryLayer.resetGeometries?.();
     for (const country of this.countryLayer.countries.values()) {
       country.owner = country.originalOwner;
       country.disputed = false;
@@ -173,7 +172,6 @@ export class Warfare {
     const front = this.getFront(attacker, defender);
     if (!front) return { ok: false, reason: 'no-front' };
     if (!Array.isArray(front.brigades)) front.brigades = [];
-    if (front.brigades.length >= 5) return { ok: false, reason: 'front-full' };
     const state = this.getCountryState(attacker);
     if (state.manpower < 8) return { ok: false, reason: 'low-manpower' };
     const men = Math.max(8, Math.floor(state.manpower / (6 - front.brigades.length)));
@@ -274,6 +272,7 @@ export class Warfare {
       conferences: this.conferences,
       territorialClaims: this.territorialClaims,
       vassals: [...this.vassals.entries()],
+      geometries: this.countryLayer.exportGeometries?.() || {},
     };
   }
 
@@ -282,7 +281,9 @@ export class Warfare {
     this.conferences = Array.isArray(saved?.conferences) ? saved.conferences : [];
     this.territorialClaims = Array.isArray(saved?.territorialClaims) ? saved.territorialClaims : [];
     this.vassals = new Map(Array.isArray(saved?.vassals) ? saved.vassals : []);
+    this.neighbors = null;
     this.countryLayer.claimPathCache?.clear();
+    this.countryLayer.importGeometries?.(saved?.geometries);
     for (const country of this.countryLayer.countries.values()) {
       country.owner = country.originalOwner;
       country.garrison = 0;

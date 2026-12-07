@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=9" />
   <link rel="stylesheet" href="foreign-country.css" />
+  <link rel="stylesheet" href="army.css" />
 </head>
 <body>
 
@@ -94,6 +95,7 @@
         <button class="menu-tab active" data-tab="overview" data-i18n="tab-overview">Обзор</button>
         <button class="menu-tab" data-tab="politics" data-i18n="tab-politics">Политика</button>
         <button class="menu-tab" data-tab="laws" data-i18n="tab-laws">Законы</button>
+        <button class="menu-tab" data-tab="army">Армия</button>
       </div>
 
       <!-- Вкладка: Обзор -->
@@ -171,6 +173,51 @@
           </div>
         </div>
       </div>
+
+      <!-- Вкладка: Армия -->
+      <div class="menu-tab-panel" id="tab-army">
+        <div class="army-tab-section">
+          <div class="army-panel-head">
+            <span>Формирование бригад</span>
+            <span class="army-count-badge" id="army-count-badge">0 бриг.</span>
+          </div>
+          <div class="army-recruit-row">
+            <button class="army-btn" id="recruit-infantry" type="button">
+              + Пехота
+              <span class="army-btn-sub">12 / $150</span>
+            </button>
+            <button class="army-btn" id="recruit-mechanized" type="button">
+              + Мех.
+              <span class="army-btn-sub">16 / $320</span>
+            </button>
+            <button class="army-btn" id="recruit-artillery" type="button">
+              + Арта
+              <span class="army-btn-sub">10 / $280</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="army-selection-box hidden" id="army-selection-box">
+          <div class="army-selection-info" id="army-selection-info">—</div>
+          <div class="army-selection-stats" id="army-selection-stats">—</div>
+          <div class="army-orders-row">
+            <button class="army-btn" id="order-hold" type="button">Оборона</button>
+            <button class="army-btn" id="order-retreat" type="button">Отступить</button>
+            <button class="army-btn danger" id="order-disband" type="button">Распустить</button>
+          </div>
+        </div>
+
+        <div class="army-tab-section">
+          <div class="army-panel-head">
+            <span>Подразделения</span>
+          </div>
+          <div class="army-unit-list" id="army-unit-list">
+            <div class="army-hint">У вас пока нет сформированных бригад.</div>
+          </div>
+        </div>
+
+        <div class="army-hint" id="army-hint">ЛКМ — выбрать (Shift+ЛКМ — рамка) • ПКМ по карте/врагу — приказ</div>
+      </div>
     </div>
   </div>
 
@@ -201,8 +248,6 @@
           <button class="action-btn" type="button" disabled data-i18n="improve-relations">Улучшить отношения</button>
           <button class="action-btn" type="button" disabled data-i18n="propose-alliance">Предложить альянс</button>
           <button class="action-btn danger" id="declare-war-button" type="button">Объявить войну</button>
-          <button class="action-btn" id="deploy-brigade-button" type="button" disabled>Развернуть бригаду</button>
-          <button class="action-btn" id="attack-order-button" type="button" disabled>Начать наступление</button>
           <button class="action-btn" id="end-war-button" type="button" disabled>Завершить войну</button>
           <button class="action-btn danger" type="button" disabled data-i18n="impose-sanctions">Ввести санкции</button>
           <button class="action-btn danger" type="button" disabled data-i18n="worsen-relations">Ухудшить отношения</button>

@@ -13,6 +13,7 @@
  *   stability       — изменение стабильности, % (разово);
  *   support         — изменение поддержки, % (разово);
  *   manpower        — изменение призывников, чел. (разово);
+ *   manpowerPerHour — прирост призывников, чел./час (постоянный, пока активен закон);
  *   ppPerHour       — модификатор прироста полит. очков, ед./час (постоянный);
  *   popularityPerDay— изменение поддержки партии, %/день (в дневном цикле).
  */
@@ -49,6 +50,7 @@ export const EFFECT_META = {
   stability: { label: 'Стабильность', unit: '%', timing: 'instant' },
   support: { label: 'Поддержка', unit: '%', timing: 'instant' },
   manpower: { label: 'Призывники', unit: '', timing: 'instant' },
+  manpowerPerHour: { label: 'Призывники', unit: '/ч', timing: 'passive' },
   ppPerHour: { label: 'Полит. очки', unit: '/ч', timing: 'passive' },
   popularityPerDay: { label: 'Популярность партии', unit: '%/день', timing: 'daily' },
 };
@@ -121,7 +123,7 @@ export const ECONOMY_LAWS = [
       'ресурсы распределяются приказом, мобилизационная способность максимальна. ' +
       'Мирное потребление сокращается, стабильность и поддержка падают.',
     tier: 5,
-    effects: { incomeModifier: -30, stability: -8, support: -6, manpower: 10, ppPerHour: -0.1 },
+    effects: { incomeModifier: -30, stability: -8, support: -6, manpowerPerHour: 1.5, ppPerHour: -0.1 },
   },
 ].map(withComputedCost);
 
@@ -137,7 +139,7 @@ export const MANPOWER_LAWS = [
       'Граждане не призываются на срочную службу, а армия остаётся профессиональной и ' +
       'мотивированной. Численность войск растёт медленно, зато общество относится к службе спокойно.',
     tier: 1,
-    effects: { incomeModifier: 0, stability: 3, support: 2, manpower: 5, ppPerHour: 0 },
+    effects: { incomeModifier: 0, stability: 3, support: 2, manpowerPerHour: 0.5, ppPerHour: 0 },
   },
   {
     id: 'limited_conscription',
@@ -148,7 +150,7 @@ export const MANPOWER_LAWS = [
       'семейных обстоятельств. Это увеличивает армию без массового недовольства, ' +
       'но требует большего аппарата учёта и распределения.',
     tier: 2,
-    effects: { incomeModifier: -5, stability: 0, support: -1, manpower: 10, ppPerHour: 0 },
+    effects: { incomeModifier: -5, stability: 0, support: -1, manpowerPerHour: 1.5, ppPerHour: 0 },
   },
   {
     id: 'full_conscription',
@@ -159,7 +161,7 @@ export const MANPOWER_LAWS = [
       'Армия быстро пополняется резервистами, однако часть общества недовольна ' +
       'потерей времени и ограничением личной свободы.',
     tier: 3,
-    effects: { incomeModifier: -10, stability: -3, support: -3, manpower: 25, ppPerHour: 0.05 },
+    effects: { incomeModifier: -10, stability: -3, support: -3, manpowerPerHour: 3, ppPerHour: 0.05 },
   },
   {
     id: 'extended_conscription',
@@ -169,7 +171,7 @@ export const MANPOWER_LAWS = [
       'Срок военной службы увеличен до 2–3 лет. Больше подготовленных бойцов остаётся ' +
       'в строю, но семьи и работодатели несут дополнительные потери, а недовольство растёт.',
     tier: 4,
-    effects: { incomeModifier: -15, stability: -6, support: -6, manpower: 40, ppPerHour: 0.05 },
+    effects: { incomeModifier: -15, stability: -6, support: -6, manpowerPerHour: 4.5, ppPerHour: 0.05 },
   },
   {
     id: 'total_mobilization',
@@ -180,7 +182,7 @@ export const MANPOWER_LAWS = [
       'Армия получает огромный людской ресурс, но экономика и общество испытывают ' +
       'тяжёлый шок: стабильность и поддержка резко падают.',
     tier: 5,
-    effects: { incomeModifier: -20, stability: -12, support: -10, manpower: 60, ppPerHour: -0.1 },
+    effects: { incomeModifier: -20, stability: -12, support: -10, manpowerPerHour: 6.5, ppPerHour: -0.1 },
   },
 ].map(withComputedCost);
 

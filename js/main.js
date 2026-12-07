@@ -8,6 +8,7 @@
 import { Game } from './game.js';
 import { Timeline } from './timeline.js';
 import { Warfare } from './warfare.js';
+import { ArmyManager, UNIT_TYPES } from './army.js';
 import {
   ECONOMY_LAWS,
   MANPOWER_LAWS,
@@ -58,6 +59,11 @@ let peacePolygon = null;
 let peaceDrawActive = false;
 let suppressPeaceClick = false;
 let warfare;
+let army;
+let armyBoxSelect = null;
+let armyBoxActive = false;
+let suppressArmyClick = false;
+let lastPointerShift = false;
 
 const game = new Game(canvas, {
   map: {
@@ -71,10 +77,17 @@ const game = new Game(canvas, {
   countriesData: 'data/countries_2000_proper.geojson',
   citiesData: 'data/cities_expanded.geojson',
   language: localStorage.getItem('sovereign_lang') || 'ru',
-  disableMapDrag: () => peaceSelectionMode,
+  disableMapDrag: () => peaceSelectionMode || armyBoxActive,
   territorialClaims: () => warfare.territorialClaims,
   onTerritoriesDraw: (ctx) => game.countries.drawTerritorialClaims(ctx, warfare.territorialClaims),
-  onOverlayDraw: (ctx) => drawPeaceDraft(ctx),
+  onOverlayDraw: (ctx) => {
+    drawPeaceDraft(ctx);
+    if (army && timeline) {
+      const spd = timeline.speed === 4 ? 10 : timeline.speed === 5 ? 20 : timeline.speed;
+      army.updateFrame(spd, timeline.isPaused);
+    }
+    army?.draw(ctx, playerCountryIso3, armyBoxSelect);
+  },
   onReady: () => {
     loader.style.display = 'none';
     showMainMenu();
@@ -95,6 +108,26 @@ const game = new Game(canvas, {
       return;
     }
 
+    if (!activePeaceConference && !isCountrySelectionMode && playerCountryIso3) {
+      if (suppressArmyClick) {
+        suppressArmyClick = false;
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const sx = game.input.mouse.x - rect.left;
+      const sy = game.input.mouse.y - rect.top;
+      const clickedUnit = army?.getUnitAtScreen(sx, sy, canvas, playerCountryIso3);
+      if (clickedUnit) {
+        army.selectUnit(clickedUnit.id, lastPointerShift);
+        updateArmyPanel();
+        return;
+      }
+      if (!lastPointerShift && army?.selectedIds.size) {
+        army.clearSelection();
+        updateArmyPanel();
+      }
+    }
+
     if (!country) {
       closeForeignCountryMenu();
       return;
@@ -111,6 +144,7 @@ const game = new Game(canvas, {
 });
 
 warfare = new Warfare(game.countries, getCountryState);
+army = new ArmyManager(game.map, game.countries, game.cities, warfare, getCountryState);
 
 function peaceWorldPoint(event) {
   const rect = canvas.getBoundingClientRect();
@@ -226,6 +260,9 @@ function openPendingPeaceConference() {
   if (activePeaceConference) return;
   activePeaceConference = warfare.getPendingConference();
   if (!activePeaceConference) return;
+  if (!activePeaceConference.selectedTerritories?.length) {
+    activePeaceConference.selectedTerritories = [...activePeaceConference.territories];
+  }
   closeForeignCountryMenu();
   document.getElementById('peace-conference-panel').classList.remove('hidden');
   setPeaceDrawingMode(false);
@@ -303,17 +340,35 @@ document.getElementById('peace-vassalize-selected').addEventListener('click', ()
 document.getElementById('peace-independence-selected').addEventListener('click', () => applyPeaceSettlement('independence'));
 document.getElementById('peace-transfer-drawn').addEventListener('click', () => {
   if (!activePeaceConference || !peacePolygon) return;
-  const affected = warfare.settleDrawnArea(activePeaceConference.id, peacePolygon, document.getElementById('peace-recipient').value);
-  const en = i18n.lang === 'en';
-  showNotification(affected
-    ? (en ? 'The drawn border is ready for the peace treaty.' : 'Нарисованная граница добавлена к мирному договору.')
-    : (en ? 'The drawing must overlap the captured territory.' : 'Рисунок должен пересекать захваченную территорию.'), !affected);
-  if (affected) saveGame();
+  const recipient = document.getElementById('peace-recipient').value;
+  const affected = warfare.settleDrawnArea(activePeaceConference.id, peacePolygon, recipient);
+  if (!affected) {
+    showNotification('Обведённая область не пересекает захваченную страну.', 'warning');
+    return;
+  }
+  peacePolygon = null;
+  setPeaceDrawingMode(false);
+  if (army) {
+    army._cityControlVersion++;
+    army.cityControl.clear();
+  }
+  renderPeaceConferencePanel();
+  saveGame();
+  showNotification('Границы изменены по проведённой линии.');
 });
 document.getElementById('peace-finish-button').addEventListener('click', () => {
   if (!activePeaceConference) return;
   const id = activePeaceConference.id;
+  const territories = new Set(activePeaceConference.territories || []);
   warfare.completeConference(id);
+  if (army) {
+    for (const [k, cell] of army.occupiedCells) {
+      if (territories.has(cell.targetIso3)) army.occupiedCells.delete(k);
+    }
+    army._occDirty = true;
+    army._cityControlVersion++;
+    army.cityControl.clear();
+  }
   activePeaceConference = null;
   setPeaceDrawingMode(false);
   document.getElementById('peace-conference-panel').classList.add('hidden');
@@ -622,7 +677,9 @@ function updateTopPanel(country) {
     }
     stabEl.textContent = `${Math.round(indicators.stability)}%`;
     wsEl.textContent = `${Math.round(indicators.support)}%`;
+    const mpPerHour = getManpowerPerHour(country.iso3);
     mpEl.textContent = Math.round(indicators.manpower).toLocaleString('ru-RU');
+    mpEl.title = `Призывники: ${Math.round(indicators.manpower)} (${formatRate(mpPerHour)})`;
   } else {
     ppEl.textContent = '—';
     ppEl.title = '';
@@ -633,6 +690,7 @@ function updateTopPanel(country) {
     stabEl.textContent = '—';
     wsEl.textContent = '—';
     mpEl.textContent = '—';
+    mpEl.title = '';
   }
 
   updateTreasuryPanel(country);
@@ -1170,8 +1228,6 @@ function showForeignCountryMenu(country) {
 function renderForeignWarfare(country) {
   if (!playerCountryIso3 || !country) return;
   const declareButton = document.getElementById('declare-war-button');
-  const deployButton = document.getElementById('deploy-brigade-button');
-  const attackButton = document.getElementById('attack-order-button');
   const endButton = document.getElementById('end-war-button');
   const status = document.getElementById('war-status');
   const frontStatus = document.getElementById('front-status');
@@ -1179,17 +1235,9 @@ function renderForeignWarfare(country) {
   const war = warfare.getWar(playerCountryIso3, country.iso3);
   const adjacent = warfare.canAttack(playerCountryIso3, country.iso3);
   declareButton.disabled = Boolean(war) || !adjacent || country.owner === playerCountryIso3;
-  const brigadeCount = front?.brigades?.length || 0;
-  const manpower = getCountryState(playerCountryIso3).manpower;
-  deployButton.disabled = !front || brigadeCount >= 5 || manpower < 8;
-  attackButton.disabled = !front || brigadeCount === 0;
   endButton.disabled = !war;
   const en = i18n.lang === 'en';
   declareButton.textContent = war ? (en ? 'War is active' : 'Война идёт') : (en ? 'Declare war' : 'Объявить войну');
-  attackButton.textContent = front?.attacking
-    ? (en ? 'Stop the offensive' : 'Остановить наступление')
-    : (en ? 'Start the offensive' : 'Начать наступление');
-  deployButton.textContent = en ? `Deploy brigade (${brigadeCount}/5)` : `Развернуть бригаду (${brigadeCount}/5)`;
   status.textContent = country.owner === playerCountryIso3
     ? `${en ? 'You already control this territory.' : 'Эта территория уже принадлежит вам.'} ${en ? 'Garrison' : 'Гарнизон'}: ${country.garrison || 0}.`
     : adjacent
@@ -1198,12 +1246,12 @@ function renderForeignWarfare(country) {
   frontStatus.classList.toggle('hidden', !front);
   if (front) {
     const percent = Math.round(front.progress);
-    const label = front.attacking ? (en ? 'Offensive in progress' : 'Наступление идёт') : (en ? 'Front established' : 'Фронт создан');
+    const label = en ? 'War in progress' : 'Идёт война';
     const supply = Math.round((front.supply ?? warfare.getSupplyRatio(playerCountryIso3, country.iso3)) * 100);
-    const units = front.brigades || [];
-    const deployedMen = units.reduce((sum, brigade) => sum + brigade.men, 0);
-    const averageOrganization = units.length ? Math.round(units.reduce((sum, brigade) => sum + brigade.organization, 0) / units.length) : 0;
-    frontStatus.innerHTML = `<strong>${label}</strong><br>${en ? 'Front progress' : 'Продвижение фронта'}: ${percent}%<br>${en ? 'Supply' : 'Снабжение'}: ${supply}%<br>${en ? 'Brigades' : 'Бригады'}: ${units.length}/5 · ${en ? 'strength' : 'состав'} ${deployedMen}<br>${en ? 'Organization' : 'Организация'}: ${averageOrganization}%<div class="front-progress"><span style="width:${percent}%"></span></div>`;
+    const cityInfo = Number.isFinite(front.totalCities)
+      ? `<br>${en ? 'Captured cities' : 'Захвачено городов'}: ${front.capturedCities || 0}/${front.totalCities}`
+      : '';
+    frontStatus.innerHTML = `<strong>${label}</strong><br>${en ? 'Capitulation' : 'Капитуляция'}: ${percent}%${cityInfo}<br>${en ? 'Supply' : 'Снабжение'}: ${supply}%<div class="front-progress"><span style="width:${percent}%"></span></div>`;
   }
 }
 
@@ -1223,33 +1271,6 @@ document.getElementById('declare-war-button').addEventListener('click', () => {
     showNotification(messages[result.reason] || 'Не удалось открыть фронт.', true);
     return;
   }
-  renderForeignWarfare(foreignCountry);
-  saveGame();
-});
-
-document.getElementById('attack-order-button').addEventListener('click', () => {
-  if (!foreignCountry || !playerCountryIso3) return;
-  const front = warfare.getFront(playerCountryIso3, foreignCountry.iso3);
-  if (!front) return;
-  warfare.setAttack(playerCountryIso3, foreignCountry.iso3, !front.attacking);
-  renderForeignWarfare(foreignCountry);
-  saveGame();
-});
-
-document.getElementById('deploy-brigade-button').addEventListener('click', () => {
-  if (!foreignCountry || !playerCountryIso3) return;
-  const result = warfare.deployBrigade(playerCountryIso3, foreignCountry.iso3);
-  if (!result.ok) {
-    const en = i18n.lang === 'en';
-    const messages = {
-      'no-front': en ? 'Open a front first.' : 'Сначала откройте фронт.',
-      'front-full': en ? 'This front already has five brigades.' : 'На участке уже пять бригад.',
-      'low-manpower': en ? 'Not enough manpower.' : 'Недостаточно людских ресурсов.',
-    };
-    showNotification(messages[result.reason] || (en ? 'Could not deploy a brigade.' : 'Не удалось развернуть бригаду.'), true);
-    return;
-  }
-  updateTopPanel(selectedCountry);
   renderForeignWarfare(foreignCountry);
   saveGame();
 });
@@ -1285,6 +1306,8 @@ function renderCountryMenu() {
     renderOverviewTab();
   } else if (currentMenuTab === 'politics') {
     renderPoliticsTab();
+  } else if (currentMenuTab === 'army') {
+    updateArmyPanel();
   } else {
     renderLawsTab();
   }
@@ -1741,6 +1764,7 @@ function showMainMenu() {
   document.getElementById('timeline').classList.add('hidden');
   document.getElementById('country-top-panel').classList.add('hidden');
   document.getElementById('treasury-panel').classList.add('hidden');
+  document.getElementById('army-panel')?.classList.add('hidden');
 }
 
 function hideAllMenus() {
@@ -1750,11 +1774,13 @@ function hideAllMenus() {
   countryCardPanel.classList.add('hidden');
   languageOverlay.classList.add('hidden');
   document.getElementById('treasury-panel').classList.add('hidden');
+  document.getElementById('army-panel')?.classList.add('hidden');
 }
 
 function showCountrySelection() {
   resetCountryStates(createNewGameSeed());
   warfare.reset();
+  army.reset();
   playerCountryIso3 = null;
   foreignCountry = null;
   menuOverlay.classList.add('hidden');
@@ -1781,9 +1807,14 @@ function confirmCountrySelection() {
   document.getElementById('timeline').classList.remove('hidden');
   document.getElementById('country-top-panel').classList.remove('hidden');
   document.getElementById('treasury-panel').classList.remove('hidden');
+  document.getElementById('army-panel')?.classList.remove('hidden');
 
   if (selectedCountryForStart) {
     playerCountryIso3 = selectedCountryForStart.iso3;
+    army.playerIso3 = playerCountryIso3;
+    if (!army.units.length) {
+      army.seedStartingArmies(getCountryStateSeed());
+    }
     game.countries.selectedCountry = selectedCountryForStart.iso3;
     selectedCountry = selectedCountryForStart;
     selectedPartyId = null;
@@ -1795,6 +1826,7 @@ function confirmCountrySelection() {
       game.map.target.zoom = Math.max(game.map.target.zoom, 0.5);
     }
     updateTopPanel(selectedCountry);
+    updateArmyPanel();
   }
 
   initTimeline();
@@ -1811,6 +1843,7 @@ function saveGame() {
     date: date.toISOString(),
     states: exportCountryStates(),
     warfare: warfare.exportState(),
+    army: army.exportState(),
   };
   try {
     localStorage.setItem('sovereign_save', JSON.stringify(save));
@@ -1839,7 +1872,12 @@ function loadGame() {
     resetCountryStates(save.version >= 3 && Number.isFinite(save.seed) ? save.seed : 0);
     importCountryStates(save.states);
     warfare.importState(save.warfare);
+    army.importState(save.army);
     playerCountryIso3 = save.playerCountryIso3;
+    army.playerIso3 = playerCountryIso3;
+    if (!save.army || !Array.isArray(save.army.units)) {
+      army.seedStartingArmies(getCountryStateSeed());
+    }
     selectedCountry = country;
     game.countries.selectedCountry = country.iso3;
     selectedPartyId = null;
@@ -1849,7 +1887,9 @@ function loadGame() {
     document.getElementById('timeline').classList.remove('hidden');
     document.getElementById('country-top-panel').classList.remove('hidden');
     document.getElementById('treasury-panel').classList.remove('hidden');
+    document.getElementById('army-panel')?.classList.remove('hidden');
     updateTopPanel(country);
+    updateArmyPanel();
     openPendingPeaceConference();
     saveGame();
     return true;
@@ -1990,8 +2030,10 @@ function handleTimeChange(date) {
   for (let h = 0; h < hoursPassed; h++) {
     for (const iso3 of countryIds) runHourlyCycle(iso3);
     warfare.advanceHour();
+    army.advanceHour();
   }
   openPendingPeaceConference();
+  updateArmyPanel();
 
   // Дневной цикл: доход в казну + изменение популярности партий
   let daysPassed = 0;
@@ -2081,4 +2123,192 @@ canvas.addEventListener('mousemove', (event) => {
 
 canvas.addEventListener('mouseleave', () => {
   mapTooltip.style.display = 'none';
+});
+
+
+// ---------- Оперативная армия и приказы (в духе Tuman: Command) ----------
+
+function updateArmyPanel() {
+  if (!playerCountryIso3 || !army) return;
+
+  const ownUnits = army.units.filter((u) => u.owner === playerCountryIso3);
+  const badge = document.getElementById('army-count-badge');
+  if (badge) badge.textContent = `${ownUnits.length} бриг.`;
+
+  const state = getCountryState(playerCountryIso3);
+  const infBtn = document.getElementById('recruit-infantry');
+  const mechBtn = document.getElementById('recruit-mechanized');
+  const artBtn = document.getElementById('recruit-artillery');
+
+  if (infBtn) {
+    infBtn.disabled = state.manpower < UNIT_TYPES.infantry.manpowerCost || state.treasury < UNIT_TYPES.infantry.treasuryCost;
+  }
+  if (mechBtn) {
+    mechBtn.disabled = state.manpower < UNIT_TYPES.mechanized.manpowerCost || state.treasury < UNIT_TYPES.mechanized.treasuryCost;
+  }
+  if (artBtn) {
+    artBtn.disabled = state.manpower < UNIT_TYPES.artillery.manpowerCost || state.treasury < UNIT_TYPES.artillery.treasuryCost;
+  }
+
+  const selBox = document.getElementById('army-selection-box');
+  const selInfo = document.getElementById('army-selection-info');
+  const selStats = document.getElementById('army-selection-stats');
+  const selected = army.getSelectedUnits(playerCountryIso3);
+
+  if (selBox) {
+    if (!selected.length) {
+      selBox.classList.add('hidden');
+    } else {
+      selBox.classList.remove('hidden');
+      if (selected.length === 1) {
+        const u = selected[0];
+        const orderLabel =
+          u.order === 'attack' ? 'Наступление' :
+          u.order === 'move' ? 'Марш' :
+          u.order === 'retreat' ? 'Отступление' : 'Оборона';
+        if (selInfo) selInfo.textContent = `${u.name} — ${orderLabel}${u.inCombat ? ' (Бой)' : ''}`;
+        if (selStats) {
+          selStats.textContent = `Люди: ${Math.round(u.men)}/${u.maxMen} • Орг: ${Math.round(u.organization)}% • Снабж: ${Math.round(u.supply)}%`;
+        }
+      } else {
+        const totalMen = selected.reduce((sum, u) => sum + u.men, 0);
+        const avgOrg = selected.reduce((sum, u) => sum + u.organization, 0) / selected.length;
+        if (selInfo) selInfo.textContent = `Выбрано бригад: ${selected.length}`;
+        if (selStats) selStats.textContent = `Суммарно: ${Math.round(totalMen)} • Ср. орг: ${Math.round(avgOrg)}%`;
+      }
+    }
+  }
+
+  const listEl = document.getElementById('army-unit-list');
+  if (listEl) {
+    if (!ownUnits.length) {
+      listEl.innerHTML = '<div class="army-hint">У вас пока нет сформированных бригад.</div>';
+    } else {
+      listEl.innerHTML = '';
+      for (const u of ownUnits) {
+        const row = document.createElement('div');
+        row.className = `army-unit-row${army.selectedIds.has(u.id) ? ' selected' : ''}`;
+        const orderLabel =
+          u.order === 'attack' ? 'Атака' :
+          u.order === 'move' ? 'Марш' :
+          u.order === 'retreat' ? 'Отступ.' : 'Оборона';
+        row.innerHTML = `
+          <div>
+            <div><strong>${u.name}</strong> · ${orderLabel}${u.inCombat ? ' ⚔' : ''}</div>
+            <div class="army-unit-meta">Люди ${Math.round(u.men)}/${u.maxMen} · Орг ${Math.round(u.organization)}% · Снабж ${Math.round(u.supply)}%</div>
+          </div>
+          <span style="font-size:10px;color:#93c5fd;">Перейти</span>
+        `;
+        row.addEventListener('click', (e) => {
+          army.selectUnit(u.id, e.shiftKey);
+          game.map.target.x = u.x;
+          game.map.target.y = u.y;
+          game.map.target.zoom = Math.max(game.map.target.zoom, 0.55);
+          updateArmyPanel();
+        });
+        listEl.appendChild(row);
+      }
+    }
+  }
+}
+
+function handleRecruit(type) {
+  if (!playerCountryIso3 || !army) return;
+  const result = army.recruitUnit(playerCountryIso3, type);
+  if (!result.ok) {
+    const msg =
+      result.reason === 'low-manpower' ? 'Недостаточно призывников.' :
+      result.reason === 'low-treasury' ? 'Недостаточно средств в казне.' :
+      'Не удалось развернуть бригаду.';
+    showNotification(msg, 'warning');
+    return;
+  }
+  army.selectUnit(result.unit.id, false);
+  updateTopPanel(selectedCountry);
+  updateArmyPanel();
+}
+
+document.getElementById('recruit-infantry')?.addEventListener('click', () => handleRecruit('infantry'));
+document.getElementById('recruit-mechanized')?.addEventListener('click', () => handleRecruit('mechanized'));
+document.getElementById('recruit-artillery')?.addEventListener('click', () => handleRecruit('artillery'));
+
+document.getElementById('order-hold')?.addEventListener('click', () => {
+  if (!playerCountryIso3) return;
+  army.issueOrderToSelected('hold', null, playerCountryIso3);
+  updateArmyPanel();
+});
+
+document.getElementById('order-retreat')?.addEventListener('click', () => {
+  if (!playerCountryIso3) return;
+  army.issueOrderToSelected('retreat', null, playerCountryIso3);
+  updateArmyPanel();
+});
+
+document.getElementById('order-disband')?.addEventListener('click', () => {
+  if (!playerCountryIso3) return;
+  army.disbandSelected(playerCountryIso3);
+  updateTopPanel(selectedCountry);
+  updateArmyPanel();
+});
+
+// Выделение рамкой (Shift + ЛКМ)
+canvas.addEventListener('pointerdown', (e) => {
+  lastPointerShift = e.shiftKey;
+  if (e.button === 0 && e.shiftKey && playerCountryIso3 && !peaceSelectionMode && !isCountrySelectionMode) {
+    const pt = peaceWorldPoint(e);
+    armyBoxActive = true;
+    armyBoxSelect = { x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!armyBoxActive || !armyBoxSelect) return;
+  const pt = peaceWorldPoint(e);
+  armyBoxSelect.x2 = pt.x;
+  armyBoxSelect.y2 = pt.y;
+});
+
+window.addEventListener('pointerup', () => {
+  if (!armyBoxActive || !armyBoxSelect) return;
+  const moved = Math.hypot(armyBoxSelect.x2 - armyBoxSelect.x1, armyBoxSelect.y2 - armyBoxSelect.y1);
+  if (moved > 8 / Math.max(game.map.zoom, 0.05)) {
+    army.selectInWorldRect(armyBoxSelect.x1, armyBoxSelect.y1, armyBoxSelect.x2, armyBoxSelect.y2, playerCountryIso3);
+    suppressArmyClick = true;
+    updateArmyPanel();
+  }
+  armyBoxActive = false;
+  armyBoxSelect = null;
+});
+
+// ПКМ по карте или вражеской бригаде — отдать приказ
+canvas.addEventListener('contextmenu', (e) => {
+  if (!playerCountryIso3 || peaceSelectionMode || isCountrySelectionMode) return;
+  const selected = army?.getSelectedUnits(playerCountryIso3);
+  if (!selected || !selected.length) return;
+
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+
+  const enemyUnit = army.getEnemyUnitAtScreen(sx, sy, canvas, playerCountryIso3);
+  if (enemyUnit) {
+    const res = army.issueOrderToSelected('attack', { x: enemyUnit.x, y: enemyUnit.y, targetUnitId: enemyUnit.id }, playerCountryIso3);
+    if (res && !res.ok && res.reason === 'water-blocked') {
+      showNotification('Нет пути по вашей территории или зоне войны (через воду и нейтральные границы ходить нельзя).', 'warning');
+    }
+    updateArmyPanel();
+    return;
+  }
+
+  const worldPt = peaceWorldPoint(e);
+  const targetCountry = game.countries.getCountryAt(sx, sy, warfare.territorialClaims);
+  const targetOwner = targetCountry ? game.countries.getTerritoryOwnerAt(sx, sy, targetCountry.iso3, warfare.territorialClaims) : null;
+  const isHostileTerritory = targetOwner && army.areAtWar(playerCountryIso3, targetOwner);
+
+  const res = army.issueOrderToSelected(isHostileTerritory ? 'attack' : 'move', worldPt, playerCountryIso3);
+  if (res && !res.ok && res.reason === 'water-blocked') {
+    showNotification('Нет пути по вашей территории или зоне войны (через воду и нейтральные границы ходить нельзя).', 'warning');
+  }
+  updateArmyPanel();
 });

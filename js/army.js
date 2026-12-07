@@ -1,0 +1,1412 @@
+/**
+ * Оперативная армия и система приказов на карте (вдохновлено Tuman: Command).
+ *
+ * Подразделения (бригады) существуют в мировых координатах карты, получают
+ * приказы (марш, атака, оборона, отступление) — в том числе на паузе —
+ * ведут бои, захватывают города и снабжаются от своих городов.
+ */
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+export const UNIT_TYPES = {
+  infantry: {
+    id: 'infantry',
+    nameRu: 'Пехотная бригада',
+    nameEn: 'Infantry Brigade',
+    shortRu: 'Пех.',
+    shortEn: 'Inf.',
+    manpowerCost: 12,
+    treasuryCost: 150,
+    speed: 18,
+    attack: 1.0,
+    defense: 1.35,
+    range: 26,
+  },
+  mechanized: {
+    id: 'mechanized',
+    nameRu: 'Мех. бригада',
+    nameEn: 'Mech. Brigade',
+    shortRu: 'Мех.',
+    shortEn: 'Mech.',
+    manpowerCost: 16,
+    treasuryCost: 320,
+    speed: 32,
+    attack: 1.45,
+    defense: 1.1,
+    range: 28,
+  },
+  artillery: {
+    id: 'artillery',
+    nameRu: 'Арт. бригада',
+    nameEn: 'Artillery Brigade',
+    shortRu: 'Арт.',
+    shortEn: 'Art.',
+    manpowerCost: 10,
+    treasuryCost: 280,
+    speed: 14,
+    attack: 1.6,
+    defense: 0.75,
+    range: 56,
+  },
+};
+
+const CELL_SIZE = 24;
+const OCC_CELL = 10;
+
+export class ArmyManager {
+  constructor(map, countries, cities, warfare, getCountryState) {
+    this.map = map;
+    this.countries = countries;
+    this.cities = cities;
+    this.warfare = warfare;
+    this.getCountryState = getCountryState;
+
+    this.units = [];
+    this.selectedIds = new Set();
+    this.nextId = 1;
+    this.cityControl = new Map(); // cityId -> ownerIso3
+    this.occupiedCells = new Map(); // "gx,gy" -> { owner, targetIso3 }
+    this._occPathCache = new Map(); // "targetIso3:owner" -> Path2D
+    this._occDirty = true;
+    this._landCache = new Map(); // "gx,gy" -> boolean
+    this._fogCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    this._visionSprite = this._createVisionSprite();
+    this._playerCitiesCache = { iso3: null, cities: [], version: -1 };
+    this._cityControlVersion = 0;
+    this._lastDrawTime = performance.now();
+    this._aiCooldown = new Map(); // iso3 -> hours until next recruit
+    this.onNotify = null;
+  }
+
+  reset() {
+    this.units = [];
+    this.selectedIds.clear();
+    this.nextId = 1;
+    this.cityControl.clear();
+    this._cityControlVersion++;
+    this._playerCitiesCache = { iso3: null, cities: [], version: -1 };
+    this.occupiedCells.clear();
+    this._occPathCache.clear();
+    this._occDirty = true;
+    this._aiCooldown.clear();
+  }
+
+  getCityOwner(city) {
+    if (!city) return null;
+    if (this.cityControl.has(city.id)) return this.cityControl.get(city.id);
+    const country = this.countries.countries.get(city.country);
+    return country?.owner || city.country;
+  }
+
+  getCountryCities(iso3) {
+    const result = [];
+    if (!this.cities?.ready) return result;
+    for (const city of this.cities.cities.values()) {
+      if (this.getCityOwner(city) === iso3) result.push(city);
+    }
+    result.sort((a, b) => (b.isCapital ? 1 : 0) - (a.isCapital ? 1 : 0) || (b.population || 0) - (a.population || 0));
+    return result;
+  }
+
+  _getSpawnPoint(iso3, preferredCityId = null) {
+    const ownedCities = this.getCountryCities(iso3);
+    let city = preferredCityId ? ownedCities.find((c) => c.id === preferredCityId) : null;
+    if (!city) city = ownedCities[0] || null;
+    if (city) {
+      const sameSpotCount = this.units.filter((u) => Math.hypot(u.x - city.x, u.y - city.y) < 35).length;
+      const angle = sameSpotCount * 1.15;
+      const radius = sameSpotCount === 0 ? 0 : 12 + Math.min(sameSpotCount, 6) * 4;
+      return {
+        x: city.x + Math.cos(angle) * radius,
+        y: city.y + Math.sin(angle) * radius,
+        city,
+      };
+    }
+    const label = this.countries.labels.get(iso3);
+    if (label) return { x: label.x, y: label.y, city: null };
+    return null;
+  }
+
+  recruitUnit(iso3, type = 'infantry', preferredCityId = null) {
+    const spec = UNIT_TYPES[type] || UNIT_TYPES.infantry;
+    const state = this.getCountryState(iso3);
+    if (!state) return { ok: false, reason: 'no-country' };
+    if (state.manpower < spec.manpowerCost) return { ok: false, reason: 'low-manpower' };
+    if (state.treasury < spec.treasuryCost) return { ok: false, reason: 'low-treasury' };
+
+    const spawn = this._getSpawnPoint(iso3, preferredCityId);
+    if (!spawn) return { ok: false, reason: 'no-spawn' };
+
+    state.manpower = Math.max(0, state.manpower - spec.manpowerCost);
+    state.treasury = Math.max(0, state.treasury - spec.treasuryCost);
+
+    const ownCount = this.units.filter((u) => u.owner === iso3).length + 1;
+    const unit = {
+      id: `u${this.nextId++}`,
+      owner: iso3,
+      type: spec.id,
+      name: `${ownCount}-я ${spec.shortRu}`,
+      x: spawn.x,
+      y: spawn.y,
+      renderX: spawn.x,
+      renderY: spawn.y,
+      men: spec.manpowerCost,
+      maxMen: spec.manpowerCost,
+      organization: 100,
+      experience: 0,
+      supply: 100,
+      entrench: 0,
+      order: 'hold',
+      target: null,
+      inCombat: false,
+    };
+    this.units.push(unit);
+    return { ok: true, unit };
+  }
+
+  seedStartingArmies(seed = 1) {
+    this.reset();
+    if (!this.countries?.ready) return;
+
+    const hashStr = (str) => {
+      let h = (seed >>> 0) || 1;
+      for (let i = 0; i < str.length; i++) {
+        h = Math.imul(h ^ str.charCodeAt(i), 2654435761);
+      }
+      return h >>> 0;
+    };
+
+    const nextRand = (s) => {
+      let a = (s + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return [((t ^ (t >>> 14)) >>> 0) / 4294967296, a >>> 0];
+    };
+
+    const typePool = ['infantry', 'infantry', 'mechanized', 'artillery'];
+
+    for (const iso3 of this.countries.countries.keys()) {
+      const state = this.getCountryState(iso3);
+      const cities = this.getCountryCities(iso3);
+      let rngState = hashStr(iso3);
+      let r1;
+      [r1, rngState] = nextRand(rngState);
+
+      const cityFactor = Math.min(3, Math.floor(cities.length / 4));
+      const mpFactor = state && state.manpower > 85 ? 1 : 0;
+      const count = clamp(1 + cityFactor + mpFactor + (r1 > 0.6 ? 1 : 0), 1, 6);
+
+      for (let i = 0; i < count; i++) {
+        let rType;
+        [rType, rngState] = nextRand(rngState);
+        const typeKey = i === 0 ? 'infantry' : typePool[Math.floor(rType * typePool.length) % typePool.length];
+        const spec = UNIT_TYPES[typeKey] || UNIT_TYPES.infantry;
+        const preferredCity = cities.length ? cities[i % cities.length].id : null;
+        const spawn = this._getSpawnPoint(iso3, preferredCity);
+        if (!spawn) continue;
+
+        this.units.push({
+          id: `u${this.nextId++}`,
+          owner: iso3,
+          type: spec.id,
+          name: `${i + 1}-я ${spec.shortRu}`,
+          x: spawn.x,
+          y: spawn.y,
+          renderX: spawn.x,
+          renderY: spawn.y,
+          men: spec.manpowerCost,
+          maxMen: spec.manpowerCost,
+          organization: 100,
+          experience: 0,
+          supply: 100,
+          entrench: 20,
+          order: 'hold',
+          target: null,
+          waypoints: null,
+          inCombat: false,
+        });
+      }
+    }
+  }
+
+  getUnitAtScreen(screenX, screenY, canvas, ownerFilter = null) {
+    const worldX = (screenX - canvas.width / 2) / this.map.zoom + this.map.camera.x;
+    const worldY = (screenY - canvas.height / 2) / this.map.zoom + this.map.camera.y;
+    const hitRadius = 18 / Math.max(this.map.zoom, 0.08);
+    let best = null;
+    let bestDist = hitRadius;
+    for (const unit of this.units) {
+      if (ownerFilter && unit.owner !== ownerFilter) continue;
+      const ux = unit.renderX ?? unit.x;
+      const uy = unit.renderY ?? unit.y;
+      const dist = Math.hypot(ux - worldX, uy - worldY);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = unit;
+      }
+    }
+    return best;
+  }
+
+  getEnemyUnitAtScreen(screenX, screenY, canvas, playerIso3) {
+    const worldX = (screenX - canvas.width / 2) / this.map.zoom + this.map.camera.x;
+    const worldY = (screenY - canvas.height / 2) / this.map.zoom + this.map.camera.y;
+    const hitRadius = 20 / Math.max(this.map.zoom, 0.08);
+    let best = null;
+    let bestDist = hitRadius;
+    for (const unit of this.units) {
+      if (unit.owner === playerIso3 || !this.areAtWar(playerIso3, unit.owner)) continue;
+      if (!this.isPointVisibleToPlayer(unit.x, unit.y, playerIso3)) continue;
+      const ux = unit.renderX ?? unit.x;
+      const uy = unit.renderY ?? unit.y;
+      const dist = Math.hypot(ux - worldX, uy - worldY);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = unit;
+      }
+    }
+    return best;
+  }
+
+  selectUnit(unitId, additive = false) {
+    if (!additive) this.selectedIds.clear();
+    if (unitId) this.selectedIds.add(unitId);
+  }
+
+  clearSelection() {
+    this.selectedIds.clear();
+  }
+
+  selectInWorldRect(x1, y1, x2, y2, playerIso3) {
+    const minX = Math.min(x1, x2);
+    const maxX = Math.max(x1, x2);
+    const minY = Math.min(y1, y2);
+    const maxY = Math.max(y1, y2);
+    this.selectedIds.clear();
+    for (const unit of this.units) {
+      if (unit.owner !== playerIso3) continue;
+      if (unit.x >= minX && unit.x <= maxX && unit.y >= minY && unit.y <= maxY) {
+        this.selectedIds.add(unit.id);
+      }
+    }
+    return this.selectedIds.size;
+  }
+
+  getSelectedUnits(playerIso3 = null) {
+    return this.units.filter((u) => this.selectedIds.has(u.id) && (!playerIso3 || u.owner === playerIso3));
+  }
+
+  areAtWar(a, b) {
+    if (!a || !b || a === b) return false;
+    return Boolean(this.warfare.getWar(a, b));
+  }
+
+  issueOrderToSelected(order, target = null, playerIso3 = null) {
+    const selected = this.getSelectedUnits(playerIso3);
+    if (!selected.length) return { ok: false, reason: 'none-selected' };
+
+    const count = selected.length;
+    let ordered = 0;
+    let blocked = 0;
+
+    selected.forEach((unit, idx) => {
+      if (order === 'hold') {
+        unit.order = 'hold';
+        unit.target = null;
+        unit.waypoints = null;
+        ordered++;
+        return;
+      }
+      if (order === 'retreat') {
+        const cities = this.getCountryCities(unit.owner);
+        const nearest = cities.reduce((best, city) => {
+          const d = Math.hypot(city.x - unit.x, city.y - unit.y);
+          return !best || d < best.d ? { city, d } : best;
+        }, null);
+        if (nearest) {
+          const path = this._computePath(unit.x, unit.y, nearest.city.x, nearest.city.y, unit.owner);
+          if (path) {
+            unit.order = 'retreat';
+            unit.target = { x: nearest.city.x, y: nearest.city.y };
+            unit.waypoints = path;
+            unit.entrench = 0;
+            ordered++;
+            return;
+          }
+        }
+        unit.order = 'hold';
+        unit.target = null;
+        unit.waypoints = null;
+        blocked++;
+        return;
+      }
+      if (target) {
+        let destX = target.x;
+        let destY = target.y;
+        if (!target.targetUnitId) {
+          const spread = count > 1 ? 14 : 0;
+          const angle = (idx / count) * Math.PI * 2;
+          const sx = clamp(target.x + Math.cos(angle) * spread, 0, this.map.width);
+          const sy = clamp(target.y + Math.sin(angle) * spread, 0, this.map.height);
+          if (this._isLandWorld(sx, sy)) {
+            destX = sx;
+            destY = sy;
+          }
+        }
+        const path = this._computePath(unit.x, unit.y, destX, destY, unit.owner);
+        if (!path) {
+          blocked++;
+          return;
+        }
+        unit.order = order;
+        unit.entrench = 0;
+        unit.target = target.targetUnitId
+          ? { x: destX, y: destY, targetUnitId: target.targetUnitId }
+          : { x: destX, y: destY };
+        unit.waypoints = path;
+        ordered++;
+      }
+    });
+    return { ok: ordered > 0, ordered, blocked, reason: blocked > 0 && ordered === 0 ? 'water-blocked' : null };
+  }
+
+  disbandSelected(playerIso3) {
+    const selected = this.getSelectedUnits(playerIso3);
+    if (!selected.length) return 0;
+    const state = this.getCountryState(playerIso3);
+    let returned = 0;
+    for (const unit of selected) {
+      returned += Math.floor(unit.men * 0.8);
+      this.selectedIds.delete(unit.id);
+    }
+    if (state) state.manpower += returned;
+    const ids = new Set(selected.map((u) => u.id));
+    this.units = this.units.filter((u) => !ids.has(u.id));
+    return selected.length;
+  }
+
+  _findUnit(id) {
+    return this.units.find((u) => u.id === id) || null;
+  }
+
+  _getNearestFriendlyCity(unit) {
+    let best = null;
+    let bestDist = Infinity;
+    const cities = this._getPlayerCitiesFast(unit.owner);
+    for (let i = 0; i < cities.length; i++) {
+      const city = cities[i];
+      const d = Math.hypot(city.x - unit.x, city.y - unit.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { city, dist: d };
+      }
+    }
+    return best;
+  }
+
+  updateFrame(hoursPerSecond = 1, isPaused = false) {
+    const now = performance.now();
+    const dt = Math.min((now - (this._lastDrawTime || now)) / 1000, 0.1);
+    this._lastDrawTime = now;
+    this.update(dt, hoursPerSecond, isPaused);
+  }
+
+  update(dt, hoursPerSecond = 1, isPaused = false) {
+    if (isPaused || !dt || hoursPerSecond <= 0) return;
+    const hoursDelta = Math.min(dt, 0.1) * hoursPerSecond;
+
+    for (const unit of this.units) {
+      const spec = UNIT_TYPES[unit.type] || UNIT_TYPES.infantry;
+      if (unit.order === 'hold' || !unit.target) continue;
+
+      if (unit.target.targetUnitId) {
+        const enemy = this._findUnit(unit.target.targetUnitId);
+        if (!enemy) {
+          unit.order = 'hold';
+          unit.target = null;
+          unit.waypoints = null;
+          continue;
+        }
+        if (Math.hypot(enemy.x - unit.target.x, enemy.y - unit.target.y) > CELL_SIZE) {
+          unit.target.x = enemy.x;
+          unit.target.y = enemy.y;
+          unit.waypoints = this._computePath(unit.x, unit.y, enemy.x, enemy.y, unit.owner);
+        }
+      }
+
+      const activeWp = Array.isArray(unit.waypoints) && unit.waypoints.length ? unit.waypoints[0] : unit.target;
+      const dx = activeWp.x - unit.x;
+      const dy = activeWp.y - unit.y;
+      const dist = Math.hypot(dx, dy);
+
+      const isFinalWp = !Array.isArray(unit.waypoints) || unit.waypoints.length <= 1;
+      const stopDist = isFinalWp && unit.order === 'attack' && unit.target.targetUnitId ? spec.range * 0.8 : 4;
+      if (dist <= stopDist) {
+        if (!isFinalWp) {
+          unit.waypoints.shift();
+        } else if (unit.order === 'move' || unit.order === 'retreat') {
+          unit.order = 'hold';
+          unit.target = null;
+          unit.waypoints = null;
+        }
+        continue;
+      }
+
+      const step = spec.speed * (0.45 + 0.55 * (unit.supply / 100)) * hoursDelta;
+      const moveLen = Math.min(step, dist);
+      const nextX = clamp(unit.x + (dx / dist) * moveLen, 0, this.map.width);
+      const nextY = clamp(unit.y + (dy / dist) * moveLen, 0, this.map.height);
+
+      if (this._canUnitEnterWorld(unit.owner, nextX, nextY)) {
+        unit.x = nextX;
+        unit.y = nextY;
+      } else if (this._canUnitEnterWorld(unit.owner, nextX, unit.y)) {
+        unit.x = nextX;
+      } else if (this._canUnitEnterWorld(unit.owner, unit.x, nextY)) {
+        unit.y = nextY;
+      } else {
+        unit.order = 'hold';
+        unit.target = null;
+        unit.waypoints = null;
+      }
+      unit.renderX = unit.x;
+      unit.renderY = unit.y;
+    }
+  }
+
+  advanceHour() {
+    for (const unit of this.units) {
+      unit.inCombat = false;
+    }
+
+    // 1. Базовый ИИ для воюющих стран (кроме игрока — игрок управляет сам)
+    this._runWarAI();
+
+    // 2. Окапывание для стоящих в обороне
+    for (const unit of this.units) {
+      if (unit.order === 'hold' || !unit.target) {
+        unit.entrench = clamp(unit.entrench + 8, 0, 100);
+      }
+    }
+
+    // 3. Бои между враждебными бригадами
+    const casualties = new Map();
+    const orgLoss = new Map();
+
+    for (let i = 0; i < this.units.length; i++) {
+      const a = this.units[i];
+      if (a.men <= 0) continue;
+      for (let j = i + 1; j < this.units.length; j++) {
+        const b = this.units[j];
+        if (b.men <= 0 || !this.areAtWar(a.owner, b.owner)) continue;
+        const specA = UNIT_TYPES[a.type] || UNIT_TYPES.infantry;
+        const specB = UNIT_TYPES[b.type] || UNIT_TYPES.infantry;
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        const engageRange = Math.max(specA.range, specB.range);
+        if (dist > engageRange) continue;
+
+        a.inCombat = true;
+        b.inCombat = true;
+
+        const stateA = this.getCountryState(a.owner);
+        const stateB = this.getCountryState(b.owner);
+
+        const powerA = this._calcCombatPower(a, specA, stateA, dist <= specA.range);
+        const powerB = this._calcCombatPower(b, specB, stateB, dist <= specB.range);
+
+        const dmgToB = clamp((powerA / Math.max(1, powerB)) * 0.9, 0.2, 2.8);
+        const dmgToA = clamp((powerB / Math.max(1, powerA)) * 0.9, 0.2, 2.8);
+
+        casualties.set(b.id, (casualties.get(b.id) || 0) + dmgToB);
+        casualties.set(a.id, (casualties.get(a.id) || 0) + dmgToA);
+        orgLoss.set(b.id, (orgLoss.get(b.id) || 0) + dmgToB * 4.2);
+        orgLoss.set(a.id, (orgLoss.get(a.id) || 0) + dmgToA * 4.2);
+
+        a.experience = clamp(a.experience + 0.4, 0, 100);
+        b.experience = clamp(b.experience + 0.4, 0, 100);
+      }
+    }
+
+    for (const unit of this.units) {
+      if (casualties.has(unit.id)) {
+        unit.men = Math.max(0, unit.men - casualties.get(unit.id));
+        unit.organization = clamp(unit.organization - orgLoss.get(unit.id), 0, 100);
+        if (unit.organization < 15 && unit.men > 0 && unit.order !== 'retreat') {
+          unit.order = 'retreat';
+          const nearest = this._getNearestFriendlyCity(unit);
+          unit.target = nearest ? { x: nearest.city.x, y: nearest.city.y } : null;
+          unit.entrench = 0;
+        }
+      }
+    }
+
+    // Удаляем уничтоженные бригады
+    const alive = [];
+    for (const unit of this.units) {
+      if (unit.men > 0.25) {
+        alive.push(unit);
+      } else {
+        this.selectedIds.delete(unit.id);
+      }
+    }
+    this.units = alive;
+
+    // 4. Снабжение и пополнение
+    for (const unit of this.units) {
+      const nearest = this._getNearestFriendlyCity(unit);
+      const dist = nearest ? nearest.dist : Infinity;
+      const targetSupply = dist < 130 ? 100 : dist < 260 ? 75 : 50;
+      unit.supply = clamp(unit.supply + Math.sign(targetSupply - unit.supply) * 10, 25, 100);
+
+      if (!unit.inCombat) {
+        const orgRegen = unit.order === 'hold' ? 6 : 3;
+        unit.organization = clamp(unit.organization + orgRegen * (unit.supply / 100), 0, 100);
+        if (unit.men < unit.maxMen && unit.supply >= 65) {
+          const state = this.getCountryState(unit.owner);
+          if (state && state.manpower >= 1) {
+            const add = Math.min(0.6, unit.maxMen - unit.men, state.manpower);
+            unit.men += add;
+            state.manpower -= add;
+          }
+        }
+      }
+    }
+
+    // 5. Захват вражеской территории (сетка) и городов
+    this._processOccupation();
+    this._processCityCaptures();
+  }
+
+  _calcCombatPower(unit, spec, state, inRange) {
+    if (!inRange) return 0.1;
+    const isDefending = unit.order === 'hold';
+    const baseRole = isDefending ? spec.defense * (1 + (unit.entrench / 100) * 0.4) : spec.attack;
+    const orgFactor = 0.35 + 0.65 * (unit.organization / 100);
+    const expFactor = 1 + (unit.experience / 100) * 0.35;
+    const supplyFactor = 0.5 + 0.5 * (unit.supply / 100);
+    const moraleFactor = state ? 0.75 + (state.support || 50) / 200 : 1;
+    return Math.max(0.5, unit.men * baseRole * orgFactor * expFactor * supplyFactor * moraleFactor);
+  }
+
+  _createVisionSprite() {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const gctx = c.getContext('2d');
+    const grad = gctx.createRadialGradient(32, 32, 16, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, 64, 64);
+    return c;
+  }
+
+  _getPlayerCitiesFast(playerIso3) {
+    if (!this.cities?.ready || !playerIso3) return [];
+    if (this._allCitiesByOwnerVersion !== this._cityControlVersion || !this._allCitiesByOwner) {
+      this._allCitiesByOwner = new Map();
+      for (const city of this.cities.cities.values()) {
+        const owner = this.getCityOwner(city);
+        if (!owner) continue;
+        let arr = this._allCitiesByOwner.get(owner);
+        if (!arr) {
+          arr = [];
+          this._allCitiesByOwner.set(owner, arr);
+        }
+        arr.push(city);
+      }
+      this._allCitiesByOwnerVersion = this._cityControlVersion;
+    }
+    return this._allCitiesByOwner.get(playerIso3) || [];
+  }
+
+  _getBaseCitiesOfCountry(iso3) {
+    if (!this.cities?.ready || !iso3) return [];
+    if (!this._baseCitiesByCountry) {
+      this._baseCitiesByCountry = new Map();
+      for (const city of this.cities.cities.values()) {
+        const key = city.country;
+        if (!key) continue;
+        let arr = this._baseCitiesByCountry.get(key);
+        if (!arr) {
+          arr = [];
+          this._baseCitiesByCountry.set(key, arr);
+        }
+        arr.push(city);
+      }
+    }
+    return this._baseCitiesByCountry.get(iso3) || [];
+  }
+
+  _getCityWeight(city) {
+    if (city.isCapital) return 5;
+    const pop = city.population || 0;
+    return 1 + Math.min(3, pop / 1000000);
+  }
+
+  _updateCapitulationProgress() {
+    for (const front of [...this.warfare.fronts.values()]) {
+      const defIso = front.defender;
+      const atkIso = front.attacker;
+      const baseCities = this._getBaseCitiesOfCountry(defIso);
+      if (!baseCities.length) continue;
+
+      let totalWeight = 0;
+      let capturedWeight = 0;
+      let capturedCities = 0;
+      for (let i = 0; i < baseCities.length; i++) {
+        const city = baseCities[i];
+        const w = this._getCityWeight(city);
+        totalWeight += w;
+        if (this.getCityOwner(city) === atkIso) {
+          capturedWeight += w;
+          capturedCities++;
+        }
+      }
+
+      const dState = this.getCountryState(defIso);
+      const surrenderLimit = baseCities.length <= 1
+        ? 100
+        : clamp(80 + ((dState?.stability ?? 50) - 50) * 0.2, 70, 95);
+      const rawPct = totalWeight > 0 ? (capturedWeight / totalWeight) * 100 : 0;
+      const pct = Math.min(100, Math.round((rawPct / surrenderLimit) * 100));
+
+      front.progress = pct;
+      front.capturedCities = capturedCities;
+      front.totalCities = baseCities.length;
+      this.countries.setCaptureProgress(defIso, front.progress, atkIso);
+
+      if (front.progress >= 100) {
+        this._completeFrontCapture(front);
+      }
+    }
+  }
+
+  _processCityCaptures() {
+    if (!this.cities?.ready || !this.warfare.wars.size) return;
+    const belligerents = new Set();
+    for (const war of this.warfare.wars.values()) {
+      belligerents.add(war.attacker);
+      belligerents.add(war.defender);
+    }
+    let changed = false;
+    for (const unit of this.units) {
+      if (unit.inCombat || !belligerents.has(unit.owner)) continue;
+      for (const city of this.cities.cities.values()) {
+        const cityOwner = this.getCityOwner(city);
+        if (!cityOwner || cityOwner === unit.owner || !this.areAtWar(unit.owner, cityOwner)) continue;
+        if (Math.hypot(city.x - unit.x, city.y - unit.y) > 20) continue;
+
+        const defended = this.units.some(
+          (other) => other.owner === cityOwner && Math.hypot(other.x - city.x, other.y - city.y) <= 28
+        );
+        if (defended) continue;
+
+        this.cityControl.set(city.id, unit.owner);
+        this._cityControlVersion++;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this._updateCapitulationProgress();
+    }
+  }
+
+  _completeFrontCapture(front) {
+    const key = this.warfare._key(front.attacker, front.defender);
+    const captured = this.countries.countries.get(front.defender);
+    if (!captured) return;
+    const defeated = captured.owner;
+    this.countries.setOwner(front.defender, front.attacker);
+    this.countries.setCaptureProgress(front.defender, null);
+    captured.captureFlashUntil = Date.now() + 1400;
+    this.countries.setDisputed(front.defender, false, 0);
+    this.warfare.wars.delete(key);
+    this.warfare.fronts.delete(key);
+    for (const [cellKey, cell] of this.occupiedCells) {
+      if (cell.targetIso3 === front.defender) this.occupiedCells.delete(cellKey);
+    }
+    this._occDirty = true;
+    if (defeated !== front.attacker) {
+      this.warfare.conferences.push({
+        id: `peace-${Date.now()}-${front.defender}`,
+        aggressor: front.attacker,
+        defeated,
+        territories: [front.defender],
+        selectedTerritories: [],
+        fullSettlements: [],
+        areaSettlements: [],
+      });
+    }
+  }
+
+  _runWarAI() {
+    const activeBelligerents = new Set();
+    for (const war of this.warfare.wars.values()) {
+      activeBelligerents.add(war.attacker);
+      activeBelligerents.add(war.defender);
+    }
+
+    for (const iso3 of activeBelligerents) {
+      if (iso3 === this.playerIso3) continue;
+      const cd = (this._aiCooldown.get(iso3) || 0) - 1;
+      this._aiCooldown.set(iso3, Math.max(0, cd));
+
+      const ownUnits = this.units.filter((u) => u.owner === iso3);
+      if (cd <= 0) {
+        const types = ['infantry', 'mechanized', 'artillery'];
+        const chosen = types[ownUnits.length % types.length];
+        const res = this.recruitUnit(iso3, chosen);
+        if (res.ok) this._aiCooldown.set(iso3, 10);
+      }
+
+      // Направляем свободные бригады к вражеским юнитам или городам
+      for (const unit of ownUnits) {
+        if (unit.order !== 'hold' || unit.inCombat || unit.organization < 45) continue;
+        const enemies = this.units.filter((e) => this.areAtWar(iso3, e.owner));
+        if (enemies.length) {
+          let nearest = enemies[0];
+          let bestDist = Math.hypot(nearest.x - unit.x, nearest.y - unit.y);
+          for (const e of enemies) {
+            const d = Math.hypot(e.x - unit.x, e.y - unit.y);
+            if (d < bestDist) {
+              bestDist = d;
+              nearest = e;
+            }
+          }
+          unit.order = 'attack';
+          unit.target = { x: nearest.x, y: nearest.y, targetUnitId: nearest.id };
+          unit.waypoints = this._computePath(unit.x, unit.y, nearest.x, nearest.y, unit.owner);
+          unit.entrench = 0;
+        }
+      }
+    }
+  }
+
+  _countryAtWorld(wx, wy, candidateCountries = null) {
+    const list = candidateCountries || this.countries.countries.values();
+    for (const country of list) {
+      if (this.countries._pointInCountry(country, wx, wy)) return country;
+    }
+    return null;
+  }
+
+  _isLandWorld(wx, wy) {
+    if (wx < 0 || wy < 0 || wx >= this.map.width || wy >= this.map.height) return false;
+    return this._isLandCell(Math.floor(wx / CELL_SIZE), Math.floor(wy / CELL_SIZE));
+  }
+
+  _isLandCell(gx, gy) {
+    if (gx < 0 || gy < 0 || gx * CELL_SIZE >= this.map.width || gy * CELL_SIZE >= this.map.height) return false;
+    const key = `${gx},${gy}`;
+    if (this._landCache.has(key)) return this._landCache.get(key);
+    const wx = (gx + 0.5) * CELL_SIZE;
+    const wy = (gy + 0.5) * CELL_SIZE;
+    const isLand = Boolean(this._countryAtWorld(wx, wy));
+    this._landCache.set(key, isLand);
+    return isLand;
+  }
+
+  _canUnitEnterWorld(ownerIso3, wx, wy) {
+    if (wx < 0 || wy < 0 || wx >= this.map.width || wy >= this.map.height) return false;
+    const country = this._countryAtWorld(wx, wy);
+    if (!country) return false;
+    if (!ownerIso3) return true;
+    const owner = country.owner || country.iso3;
+    if (owner === ownerIso3) return true;
+    if (this.warfare.vassals.get(country.iso3) === ownerIso3) return true;
+    return this.areAtWar(ownerIso3, owner);
+  }
+
+  _canUnitEnterCell(ownerIso3, gx, gy) {
+    if (gx < 0 || gy < 0 || gx * CELL_SIZE >= this.map.width || gy * CELL_SIZE >= this.map.height) return false;
+    if (!this._isLandCell(gx, gy)) return false;
+    if (!ownerIso3) return true;
+    const wx = (gx + 0.5) * CELL_SIZE;
+    const wy = (gy + 0.5) * CELL_SIZE;
+    return this._canUnitEnterWorld(ownerIso3, wx, wy);
+  }
+
+  _computePath(startX, startY, endX, endY, ownerIso3 = null) {
+    if (!this._canUnitEnterWorld(ownerIso3, endX, endY)) return null;
+
+    const sx = Math.floor(startX / CELL_SIZE);
+    const sy = Math.floor(startY / CELL_SIZE);
+    const ex = Math.floor(endX / CELL_SIZE);
+    const ey = Math.floor(endY / CELL_SIZE);
+    if (Math.hypot(ex - sx, ey - sy) <= 1) return [{ x: endX, y: endY }];
+
+    // Быстрая проверка прямой с шагом пол-клетки: если вся прямая по допустимой суше — путь прямой
+    const steps = Math.ceil(Math.hypot(ex - sx, ey - sy) * 2);
+    let straightClear = true;
+    for (let s = 1; s < steps; s++) {
+      const px = startX + ((endX - startX) * s) / steps;
+      const py = startY + ((endY - startY) * s) / steps;
+      if (!this._canUnitEnterWorld(ownerIso3, px, py)) {
+        straightClear = false;
+        break;
+      }
+    }
+    if (straightClear) return [{ x: endX, y: endY }];
+
+    // A* по сетке суши (обход морей, озёр и крупных водоёмов)
+    const startKey = `${sx},${sy}`;
+    const goalKey = `${ex},${ey}`;
+    const gScore = new Map([[startKey, 0]]);
+    const cameFrom = new Map();
+    const closed = new Set();
+    const open = [{ gx: sx, gy: sy, key: startKey, f: Math.hypot(ex - sx, ey - sy) }];
+
+    const dirs = [
+      [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+      [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414],
+    ];
+
+    let iterations = 0;
+    const maxIterations = 6000;
+
+    while (open.length && iterations++ < maxIterations) {
+      let bestIdx = 0;
+      for (let i = 1; i < open.length; i++) {
+        if (open[i].f < open[bestIdx].f) bestIdx = i;
+      }
+      const current = open.splice(bestIdx, 1)[0];
+      if (current.key === goalKey) {
+        const raw = [];
+        let curKey = goalKey;
+        while (cameFrom.has(curKey)) {
+          const [cx, cy] = curKey.split(',').map(Number);
+          raw.push({ x: (cx + 0.5) * CELL_SIZE, y: (cy + 0.5) * CELL_SIZE });
+          curKey = cameFrom.get(curKey);
+        }
+        raw.reverse();
+        if (raw.length) raw[raw.length - 1] = { x: endX, y: endY };
+        else raw.push({ x: endX, y: endY });
+        return raw;
+      }
+
+      closed.add(current.key);
+      const curG = gScore.get(current.key);
+
+      for (const [dx, dy, cost] of dirs) {
+        const nx = current.gx + dx;
+        const ny = current.gy + dy;
+        const nKey = `${nx},${ny}`;
+        if (closed.has(nKey)) continue;
+
+        const isGoal = nx === ex && ny === ey;
+        if (!isGoal && !this._canUnitEnterCell(ownerIso3, nx, ny)) continue;
+
+        const tentativeG = curG + cost;
+        if (tentativeG < (gScore.get(nKey) ?? Infinity)) {
+          cameFrom.set(nKey, current.key);
+          gScore.set(nKey, tentativeG);
+          const f = tentativeG + Math.hypot(ex - nx, ey - ny);
+          const existing = open.find((item) => item.key === nKey);
+          if (existing) existing.f = f;
+          else open.push({ gx: nx, gy: ny, key: nKey, f });
+        }
+      }
+    }
+
+    return null;
+  }
+
+  _processOccupation() {
+    if (!this.warfare.wars.size) return;
+    for (const unit of this.units) {
+      const warPartners = [];
+      for (const war of this.warfare.wars.values()) {
+        if (war.attacker === unit.owner) {
+          const c = this.countries.countries.get(war.defender);
+          if (c) warPartners.push(c);
+        } else if (war.defender === unit.owner) {
+          const c = this.countries.countries.get(war.attacker);
+          if (c) warPartners.push(c);
+        }
+      }
+      if (!warPartners.length) continue;
+
+      const ownCountry = this.countries.countries.get(unit.owner);
+      const underUnit = this._countryAtWorld(unit.x, unit.y, warPartners);
+      const unitOnEnemySoil = Boolean(underUnit && this.areAtWar(unit.owner, underUnit.owner));
+      const unitOnOwnSoil = Boolean(ownCountry && this.countries._pointInCountry(ownCountry, unit.x, unit.y));
+      if (!unitOnEnemySoil && !unitOnOwnSoil) continue;
+
+      const cx = Math.floor(unit.x / OCC_CELL);
+      const cy = Math.floor(unit.y / OCC_CELL);
+      const rad = unit.type === 'mechanized' ? 2.6 : 2.0;
+      const rInt = Math.ceil(rad);
+
+      for (let gx = cx - rInt; gx <= cx + rInt; gx++) {
+        for (let gy = cy - rInt; gy <= cy + rInt; gy++) {
+          if (Math.hypot(gx - cx, gy - cy) > rad) continue;
+          const wx = (gx + 0.5) * OCC_CELL;
+          const wy = (gy + 0.5) * OCC_CELL;
+          const key = `${gx},${gy}`;
+
+          // Освобождение своей территории (только если бригада реально зашла на свою землю)
+          const existing = this.occupiedCells.get(key);
+          if (unitOnOwnSoil && existing && existing.targetIso3 === unit.owner && ownCountry && this.countries._pointInCountry(ownCountry, wx, wy)) {
+            this.occupiedCells.delete(key);
+            this._occDirty = true;
+            continue;
+          }
+
+          // Захват вражеской территории (только если бригада реально пересекла границу врага)
+          if (!unitOnEnemySoil) continue;
+          const target = this._countryAtWorld(wx, wy, warPartners);
+          if (!target || !this.areAtWar(unit.owner, target.owner)) continue;
+          const defended = this.units.some(
+            (other) => other.owner === target.owner && Math.hypot(other.x - wx, other.y - wy) <= 28
+          );
+          if (defended) continue;
+
+          if (!existing || existing.owner !== unit.owner) {
+            this.occupiedCells.set(key, { owner: unit.owner, targetIso3: target.iso3 });
+            this._occDirty = true;
+            if (!this._getBaseCitiesOfCountry(target.iso3).length) {
+              const front = this.warfare.getFront(unit.owner, target.iso3);
+              if (front) {
+                front.progress = clamp((front.progress || 0) + 1.5, 0, 100);
+                this.countries.setCaptureProgress(front.defender, front.progress, front.attacker);
+                if (front.progress >= 100) this._completeFrontCapture(front);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  isPointVisibleToPlayer(wx, wy, playerIso3) {
+    if (!playerIso3) return true;
+    const ownCountry = this.countries.countries.get(playerIso3);
+    if (ownCountry && this.countries._pointInCountry(ownCountry, wx, wy)) return true;
+
+    for (const unit of this.units) {
+      if (unit.owner === playerIso3 && Math.hypot(unit.x - wx, unit.y - wy) <= 115) return true;
+    }
+    if (this.cities?.ready) {
+      for (const city of this.cities.cities.values()) {
+        if (this.getCityOwner(city) === playerIso3 && Math.hypot(city.x - wx, city.y - wy) <= 130) return true;
+      }
+    }
+    const gx = Math.floor(wx / OCC_CELL);
+    const gy = Math.floor(wy / OCC_CELL);
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dy = -4; dy <= 4; dy++) {
+        const cell = this.occupiedCells.get(`${gx + dx},${gy + dy}`);
+        if (cell && cell.owner === playerIso3) return true;
+      }
+    }
+    return false;
+  }
+
+  _rebuildOccupationPaths() {
+    this._occPathCache.clear();
+    this._occDirty = false;
+    if (!this.occupiedCells.size) return;
+
+    // Группируем по (targetIso3, owner)
+    const groups = new Map();
+    for (const [key, cell] of this.occupiedCells) {
+      const gKey = `${cell.targetIso3}:${cell.owner}`;
+      let group = groups.get(gKey);
+      if (!group) {
+        group = {
+          targetIso3: cell.targetIso3,
+          owner: cell.owner,
+          cells: new Set(),
+          minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity,
+        };
+        groups.set(gKey, group);
+      }
+      const [gx, gy] = key.split(',').map(Number);
+      group.cells.add(key);
+      if (gx < group.minX) group.minX = gx;
+      if (gx > group.maxX) group.maxX = gx;
+      if (gy < group.minY) group.minY = gy;
+      if (gy > group.maxY) group.maxY = gy;
+    }
+
+    const segTable = {
+      1: [[0, 1, 1, 2]],
+      2: [[1, 2, 2, 1]],
+      3: [[0, 1, 2, 1]],
+      4: [[2, 1, 1, 0]],
+      5: [[0, 1, 1, 0], [2, 1, 1, 2]],
+      6: [[1, 2, 1, 0]],
+      7: [[0, 1, 1, 0]],
+      8: [[1, 0, 0, 1]],
+      9: [[1, 0, 1, 2]],
+      10: [[1, 0, 2, 1], [1, 2, 0, 1]],
+      11: [[1, 0, 2, 1]],
+      12: [[2, 1, 0, 1]],
+      13: [[2, 1, 1, 2]],
+      14: [[1, 2, 0, 1]],
+    };
+
+    for (const [gKey, group] of groups) {
+      const nextMap = new Map();
+      const has = (x, y) => group.cells.has(`${x},${y}`);
+
+      for (let y = group.minY - 1; y <= group.maxY; y++) {
+        for (let x = group.minX - 1; x <= group.maxX; x++) {
+          const tl = has(x, y);
+          const tr = has(x + 1, y);
+          const br = has(x + 1, y + 1);
+          const bl = has(x, y + 1);
+          const mask = (tl ? 8 : 0) | (tr ? 4 : 0) | (br ? 2 : 0) | (bl ? 1 : 0);
+          const segs = segTable[mask];
+          if (!segs) continue;
+          for (const [ax, ay, bx, by] of segs) {
+            const p1 = `${2 * x + ax},${2 * y + ay}`;
+            const p2 = `${2 * x + bx},${2 * y + by}`;
+            if (!nextMap.has(p1)) nextMap.set(p1, []);
+            nextMap.get(p1).push(p2);
+          }
+        }
+      }
+
+      const path = new Path2D();
+      for (const [startKey, outs] of nextMap) {
+        while (outs.length) {
+          const loop = [startKey];
+          let cur = outs.pop();
+          let guard = 0;
+          while (cur && cur !== startKey && guard++ < 5000) {
+            loop.push(cur);
+            const nextList = nextMap.get(cur);
+            if (!nextList || !nextList.length) break;
+            cur = nextList.pop();
+          }
+          if (loop.length < 3) continue;
+
+          const pts = loop.map((k) => {
+            const [hx, hy] = k.split(',').map(Number);
+            return { x: (hx * 0.5 + 0.5) * OCC_CELL, y: (hy * 0.5 + 0.5) * OCC_CELL };
+          });
+
+          const last = pts[pts.length - 1];
+          const first = pts[0];
+          path.moveTo((last.x + first.x) * 0.5, (last.y + first.y) * 0.5);
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            const n = pts[(i + 1) % pts.length];
+            path.quadraticCurveTo(p.x, p.y, (p.x + n.x) * 0.5, (p.y + n.y) * 0.5);
+          }
+          path.closePath();
+        }
+      }
+
+      this._occPathCache.set(gKey, { targetIso3: group.targetIso3, owner: group.owner, path });
+    }
+  }
+
+  _drawOccupation(ctx, playerIso3, scale) {
+    if (!this.occupiedCells.size) return;
+    if (this._occDirty) this._rebuildOccupationPaths();
+
+    for (const entry of this._occPathCache.values()) {
+      const clipPath = this.countries._getOrCreatePath(entry.targetIso3);
+      const isPlayer = entry.owner === playerIso3;
+
+      ctx.save();
+      if (clipPath) ctx.clip(clipPath);
+      ctx.fillStyle = isPlayer ? 'rgba(37, 99, 235, 0.42)' : 'rgba(220, 38, 38, 0.42)';
+      ctx.strokeStyle = isPlayer ? '#60a5fa' : '#f87171';
+      ctx.lineWidth = 2.6 * scale;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.fill(entry.path, 'evenodd');
+      ctx.stroke(entry.path);
+      ctx.restore();
+    }
+  }
+
+  _drawFogOfWar(ctx, playerIso3, view) {
+    if (!playerIso3 || !this._fogCanvas) return;
+    const cw = ctx.canvas.width;
+    const ch = ctx.canvas.height;
+    if (cw <= 0 || ch <= 0) return;
+
+    const fogScale = 0.2;
+    const fw = Math.max(1, Math.floor(cw * fogScale));
+    const fh = Math.max(1, Math.floor(ch * fogScale));
+    if (this._fogCanvas.width !== fw || this._fogCanvas.height !== fh) {
+      this._fogCanvas.width = fw;
+      this._fogCanvas.height = fh;
+    }
+
+    const fctx = this._fogCanvas.getContext('2d');
+    const zoom = Math.max(this.map.zoom, 0.05);
+
+    fctx.save();
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.globalCompositeOperation = 'source-over';
+    fctx.clearRect(0, 0, fw, fh);
+    fctx.fillStyle = 'rgba(6, 10, 20, 0.48)';
+    fctx.fillRect(0, 0, fw, fh);
+
+    fctx.globalCompositeOperation = 'destination-out';
+    fctx.translate(fw / 2, fh / 2);
+    fctx.scale(zoom * fogScale, zoom * fogScale);
+    fctx.translate(-this.map.camera.x, -this.map.camera.y);
+
+    // Открываем все территории, принадлежащие игроку
+    fctx.fillStyle = '#000000';
+    for (const country of this.countries.countries.values()) {
+      if (country.owner === playerIso3) {
+        const path = this.countries._getOrCreatePath(country.iso3);
+        if (path) fctx.fill(path);
+      }
+    }
+
+    const sprite = this._visionSprite;
+    const punchCircle = (wx, wy, r) => {
+      if (wx + r < view.left || wx - r > view.right || wy + r < view.top || wy - r > view.bottom) return;
+      if (sprite) {
+        fctx.drawImage(sprite, wx - r, wy - r, r * 2, r * 2);
+      } else {
+        fctx.beginPath();
+        fctx.arc(wx, wy, r, 0, Math.PI * 2);
+        fctx.fill();
+      }
+    };
+
+    for (const unit of this.units) {
+      if (unit.owner === playerIso3) punchCircle(unit.x, unit.y, 120);
+    }
+    for (const city of this._getPlayerCitiesFast(playerIso3)) {
+      punchCircle(city.x, city.y, 135);
+    }
+    for (const [key, cell] of this.occupiedCells) {
+      if (cell.owner === playerIso3) {
+        const [gx, gy] = key.split(',').map(Number);
+        punchCircle((gx + 0.5) * OCC_CELL, (gy + 0.5) * OCC_CELL, 45);
+      }
+    }
+    fctx.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this._fogCanvas, 0, 0, cw, ch);
+    ctx.restore();
+  }
+
+  draw(ctx, playerIso3, boxSelect = null) {
+    if (!this.map.ready) return;
+    const zoom = Math.max(this.map.zoom, 0.05);
+    const scale = 1 / zoom;
+    const halfW = (ctx.canvas.width / 2) / zoom;
+    const halfH = (ctx.canvas.height / 2) / zoom;
+    const margin = 160;
+    const view = {
+      left: this.map.camera.x - halfW - margin,
+      right: this.map.camera.x + halfW + margin,
+      top: this.map.camera.y - halfH - margin,
+      bottom: this.map.camera.y + halfH + margin,
+    };
+
+    // Быстрый предрасчёт источников обзора игрока (один раз на кадр)
+    const playerUnits = [];
+    if (playerIso3) {
+      for (const u of this.units) {
+        if (u.owner === playerIso3) playerUnits.push(u);
+      }
+    }
+    const playerCities = playerIso3 ? this._getPlayerCitiesFast(playerIso3) : [];
+    const ownCountry = playerIso3 ? this.countries.countries.get(playerIso3) : null;
+
+    const isVisibleFast = (ux, uy) => {
+      if (!playerIso3) return true;
+      for (let i = 0; i < playerUnits.length; i++) {
+        if (Math.hypot(playerUnits[i].x - ux, playerUnits[i].y - uy) <= 120) return true;
+      }
+      for (let i = 0; i < playerCities.length; i++) {
+        if (Math.hypot(playerCities[i].x - ux, playerCities[i].y - uy) <= 135) return true;
+      }
+      const gx = Math.floor(ux / OCC_CELL);
+      const gy = Math.floor(uy / OCC_CELL);
+      for (let dx = -3; dx <= 3; dx++) {
+        for (let dy = -3; dy <= 3; dy++) {
+          const cell = this.occupiedCells.get(`${gx + dx},${gy + dy}`);
+          if (cell && cell.owner === playerIso3) return true;
+        }
+      }
+      if (ownCountry && this.countries._pointInCountry(ownCountry, ux, uy)) return true;
+      return false;
+    };
+
+    ctx.save();
+    ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-this.map.camera.x, -this.map.camera.y);
+
+    // 0. Эффект захвата территории (сетка оккупации и линия фронта)
+    this._drawOccupation(ctx, playerIso3, scale);
+
+    // 1. Линии приказов
+    for (const unit of this.units) {
+      if (!unit.target || unit.order === 'hold') continue;
+      const isSelected = this.selectedIds.has(unit.id);
+      if (unit.owner !== playerIso3 && !isSelected) continue;
+
+      const ux = unit.renderX ?? unit.x;
+      const uy = unit.renderY ?? unit.y;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(ux, uy);
+      if (Array.isArray(unit.waypoints) && unit.waypoints.length) {
+        for (const wp of unit.waypoints) ctx.lineTo(wp.x, wp.y);
+      } else {
+        ctx.lineTo(unit.target.x, unit.target.y);
+      }
+      ctx.setLineDash([7 * scale, 5 * scale]);
+      ctx.lineWidth = (isSelected ? 2.4 : 1.5) * scale;
+      ctx.strokeStyle =
+        unit.order === 'attack' ? 'rgba(239, 68, 68, 0.88)' :
+        unit.order === 'retreat' ? 'rgba(245, 158, 11, 0.88)' :
+        'rgba(96, 165, 250, 0.88)';
+      ctx.stroke();
+
+      // Стрелка-маркер цели
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(unit.target.x, unit.target.y, 3.5 * scale, 0, Math.PI * 2);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Значки подразделений (упрощённые тактические маркеры НАТО)
+    const w = clamp(24 * scale, 10 * scale, 30 * scale);
+    const h = w * 0.68;
+
+    for (const unit of this.units) {
+      const ux = unit.renderX ?? unit.x;
+      const uy = unit.renderY ?? unit.y;
+      if (ux < view.left || ux > view.right || uy < view.top || uy > view.bottom) continue;
+
+      const isPlayer = unit.owner === playerIso3;
+      const isEnemy = !isPlayer && this.areAtWar(playerIso3, unit.owner);
+      if (!isPlayer && playerIso3 && !isVisibleFast(ux, uy)) continue;
+      const isSelected = this.selectedIds.has(unit.id);
+
+      const x = ux - w / 2;
+      const y = uy - h / 2;
+
+      ctx.save();
+      // Подсветка выделения
+      if (isSelected) {
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.strokeRect(x - 3 * scale, y - 3 * scale, w + 6 * scale, h + 6 * scale);
+      }
+
+      // Фон карточки
+      ctx.fillStyle = isPlayer ? '#1d4ed8' : isEnemy ? '#b91c1c' : '#475569';
+      ctx.strokeStyle = unit.inCombat ? '#fbbf24' : '#0f172a';
+      ctx.lineWidth = (unit.inCombat ? 2.2 : 1.4) * scale;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+
+      // Знак рода войск
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = 1.2 * scale;
+      if (unit.type === 'infantry' || unit.type === 'mechanized') {
+        ctx.beginPath();
+        ctx.moveTo(x + 2 * scale, y + 2 * scale);
+        ctx.lineTo(x + w - 2 * scale, y + h - 2 * scale);
+        ctx.moveTo(x + w - 2 * scale, y + 2 * scale);
+        ctx.lineTo(x + 2 * scale, y + h - 2 * scale);
+        ctx.stroke();
+        if (unit.type === 'mechanized') {
+          ctx.beginPath();
+          ctx.ellipse(ux, uy, w * 0.28, h * 0.26, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (unit.type === 'artillery') {
+        ctx.beginPath();
+        ctx.arc(ux, uy, Math.min(w, h) * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Полоска численности (зелёная) и организации (голубая)
+      const menRatio = clamp(unit.men / Math.max(1, unit.maxMen), 0, 1);
+      const orgRatio = clamp(unit.organization / 100, 0, 1);
+      const barH = 2.6 * scale;
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(x, y + h + 1.5 * scale, w, barH * 2 + 1 * scale);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(x, y + h + 1.5 * scale, w * menRatio, barH);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(x, y + h + 2.5 * scale + barH, w * orgRatio, barH);
+
+      // Подпись численности при приближении
+      if (zoom >= 0.28) {
+        ctx.font = `600 ${10 * scale}px "Unbounded", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+        ctx.lineWidth = 2.5 * scale;
+        const label = `${Math.round(unit.men)}`;
+        ctx.strokeText(label, ux, y - 2 * scale);
+        ctx.fillText(label, ux, y - 2 * scale);
+      }
+      ctx.restore();
+    }
+
+    // 3. Рамка выделения
+    if (boxSelect) {
+      ctx.save();
+      const bx = Math.min(boxSelect.x1, boxSelect.x2);
+      const by = Math.min(boxSelect.y1, boxSelect.y2);
+      const bw = Math.abs(boxSelect.x2 - boxSelect.x1);
+      const bh = Math.abs(boxSelect.y2 - boxSelect.y1);
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.18)';
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 1.5 * scale;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // 4. Туман войны
+    if (playerIso3) this._drawFogOfWar(ctx, playerIso3, view);
+  }
+
+  exportState() {
+    return {
+      nextId: this.nextId,
+      units: this.units.map((u) => ({ ...u, target: u.target ? { ...u.target } : null })),
+      cityControl: [...this.cityControl.entries()],
+      occupiedCells: [...this.occupiedCells.entries()],
+    };
+  }
+
+  importState(saved) {
+    this.reset();
+    if (!saved || typeof saved !== 'object') return;
+    if (Number.isFinite(saved.nextId)) this.nextId = saved.nextId;
+    if (Array.isArray(saved.cityControl)) {
+      this.cityControl = new Map(saved.cityControl);
+    }
+    if (Array.isArray(saved.occupiedCells)) {
+      this.occupiedCells = new Map(saved.occupiedCells);
+      this._occDirty = true;
+    }
+    if (Array.isArray(saved.units)) {
+      this.units = saved.units
+        .filter((u) => u && u.id && u.owner && Number.isFinite(u.x) && Number.isFinite(u.y) && u.men > 0)
+        .map((u) => ({ ...u, renderX: u.x, renderY: u.y }));
+    }
+  }
+}

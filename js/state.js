@@ -233,8 +233,8 @@ export function importCountryStates(states) {
       parties,
       rulingPartyId,
       leader: {
-        name: savedCatalog.length && typeof saved.leader?.name === 'string' ? saved.leader.name : rulingParty.leader.name,
-        portrait: savedCatalog.length && typeof saved.leader?.portrait === 'string' ? saved.leader.portrait : rulingParty.leader.portrait,
+        name: typeof saved.leader?.name === 'string' && saved.leader.name ? saved.leader.name : rulingParty.leader.name,
+        portrait: typeof saved.leader?.portrait === 'string' ? saved.leader.portrait : (rulingParty.leader.portrait || ''),
       },
       laws: saved.laws && typeof saved.laws === 'object' ? saved.laws : { ...DEFAULT_STARTING_LAWS },
       boosts: saved.boosts && typeof saved.boosts === 'object' ? saved.boosts : {},
