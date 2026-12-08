@@ -9,6 +9,7 @@ import { Game } from './game.js';
 import { Timeline } from './timeline.js';
 import { Warfare } from './warfare.js';
 import { ArmyManager, UNIT_TYPES } from './army.js';
+import { DiplomacyManager } from './diplomacy.js';
 import {
   ECONOMY_LAWS,
   MANPOWER_LAWS,
@@ -17,6 +18,11 @@ import {
   findLaw,
 } from './game.config.js';
 import {
+  BUILDING_TYPES,
+  setEconomyHooks,
+  getBuildings,
+  getCountryResources,
+  constructBuilding,
   getCountryState,
   getCountryStateSeed,
   getPartyRows,
@@ -60,6 +66,8 @@ let peaceDrawActive = false;
 let suppressPeaceClick = false;
 let warfare;
 let army;
+const diplomacy = new DiplomacyManager();
+let activeMapMode = 'political';
 let armyBoxSelect = null;
 let armyBoxActive = false;
 let suppressArmyClick = false;
@@ -470,6 +478,10 @@ const i18n = {
       start: 'Начать игру',
       load: 'Загрузить игру',
       'save-game': 'Сохранить',
+      'map-mode-political': 'Полит.',
+      'map-mode-physical': 'Физ.',
+      'map-mode-diplomatic': 'Диплом.',
+      'map-mode-economy': 'Экон.',
       language: 'Язык',
       version: 'v0.1.0',
       back: 'Назад',
@@ -492,6 +504,9 @@ const i18n = {
       'tab-overview': 'Обзор',
       'tab-politics': 'Политика',
       'tab-laws': 'Законы',
+      'tab-economy': 'Экономика',
+      'tab-army': 'Армия',
+      'army-upkeep': 'Содержание армии',
       'leader-title': 'Правитель',
       'popularity': 'Популярность',
       'loyalty': 'Лояльность',
@@ -523,6 +538,10 @@ const i18n = {
       start: 'Start Game',
       load: 'Load Game',
       'save-game': 'Save',
+      'map-mode-political': 'Political',
+      'map-mode-physical': 'Physical',
+      'map-mode-diplomatic': 'Diplomatic',
+      'map-mode-economy': 'Economy',
       language: 'Language',
       version: 'v0.1.0',
       back: 'Back',
@@ -545,6 +564,9 @@ const i18n = {
       'tab-overview': 'Overview',
       'tab-politics': 'Politics',
       'tab-laws': 'Laws',
+      'tab-economy': 'Economy',
+      'tab-army': 'Army',
+      'army-upkeep': 'Army Upkeep',
       'leader-title': 'Leader',
       'popularity': 'Popularity',
       'loyalty': 'Loyalty',
@@ -718,13 +740,25 @@ function updateTreasuryPanel(country) {
   const income = getIncomeBreakdown(iso3);
 
   treasuryValueEl.textContent = formatMoney(state.treasury);
-  dailyIncomeEl.textContent = '+' + formatMoney(income.daily);
+  const dailySign = income.daily >= 0 ? '+' : '';
+  dailyIncomeEl.textContent = dailySign + formatMoney(income.daily);
   dailyIncomeEl.className = 'treasury-value ' + (income.daily >= 0 ? 'income-positive' : 'income-negative');
   dailyIncomeEl.title =
     `Базовый доход: +${formatMoney(income.base)}\n` +
+    (income.factoryBonus ? `Заводы: +${formatMoney(income.factoryBonus)}\n` : '') +
+    (income.cityBonus ? `Города: +${formatMoney(income.cityBonus)}\n` : '') +
     `Законы: ${formatPercentModifier(income.lawModifier)}\n` +
     `Правящая партия: ${formatPercentModifier(income.partyModifier)}\n` +
-    `Итого: +${formatMoney(income.daily)} в день`;
+    (income.infraModifier ? `Инфраструктура: ${formatPercentModifier(income.infraModifier)}\n` : '') +
+    (income.tradeModifier ? `Дипломатия/торговля: ${formatPercentModifier(income.tradeModifier)}\n` : '') +
+    (income.armyUpkeep ? `Содержание армии: -${formatMoney(income.armyUpkeep)}\n` : '') +
+    `Итого: ${dailySign}${formatMoney(income.daily)} в день`;
+
+  const upkeepEl = document.getElementById('income-army-upkeep');
+  if (upkeepEl) {
+    upkeepEl.textContent = income.armyUpkeep > 0 ? '-' + formatMoney(income.armyUpkeep) : '$0';
+    upkeepEl.className = 'treasury-modifier ' + (income.armyUpkeep > 0 ? 'negative' : 'neutral');
+  }
 
   const updateModifier = (el, value, title) => {
     if (!el) return;
@@ -1191,6 +1225,7 @@ function openCountryMenu() {
 function closeCountryMenu() {
   hideDetailTooltip();
   countryMenuPanel.classList.remove('visible');
+  document.querySelectorAll('.side-quick-tab').forEach((btn) => btn.classList.remove('active'));
   setTimeout(() => {
     countryMenuPanel.classList.add('hidden');
   }, 400);
@@ -1200,6 +1235,7 @@ function showForeignCountryMenu(country) {
   clearTimeout(foreignMenuHideTimer);
   foreignCountry = country;
   renderForeignWarfare(country);
+  renderForeignDiplomacy(country);
   countryMenuPanel.classList.remove('visible');
   countryMenuPanel.classList.add('hidden');
   const ruler = getRuler(country.iso3);
@@ -1275,6 +1311,8 @@ document.getElementById('declare-war-button').addEventListener('click', () => {
     return;
   }
   renderForeignWarfare(foreignCountry);
+  diplomacy.onWarDeclared(playerCountryIso3, foreignCountry.iso3);
+  pushWorldFeed(`${getCountryName(game.countries.countries.get(playerCountryIso3))} объявила войну ${getCountryName(foreignCountry)}`, 'war');
   saveGame();
 });
 
@@ -1283,6 +1321,7 @@ document.getElementById('end-war-button').addEventListener('click', () => {
   warfare.endWar(playerCountryIso3, foreignCountry.iso3);
   army?.clearWarOccupation(playerCountryIso3, foreignCountry.iso3);
   renderForeignWarfare(foreignCountry);
+  pushWorldFeed(`${getCountryName(game.countries.countries.get(playerCountryIso3))} и ${getCountryName(foreignCountry)} заключили перемирие`, 'peace');
   saveGame();
 });
 
@@ -1291,6 +1330,10 @@ function switchMenuTab(tabName) {
 
   document.querySelectorAll('.menu-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+
+  document.querySelectorAll('.side-quick-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.quickTab === tabName);
   });
   document.querySelectorAll('.menu-tab-panel').forEach((panel) => {
     panel.classList.toggle('active', panel.id === `tab-${tabName}`);
@@ -1310,6 +1353,8 @@ function renderCountryMenu() {
     renderOverviewTab();
   } else if (currentMenuTab === 'politics') {
     renderPoliticsTab();
+  } else if (currentMenuTab === 'economy') {
+    renderEconomyTab();
   } else if (currentMenuTab === 'army') {
     updateArmyPanel();
   } else {
@@ -1766,6 +1811,8 @@ function showMainMenu() {
   countryCardPanel.classList.add('hidden');
   languageOverlay.classList.add('hidden');
   document.getElementById('timeline').classList.add('hidden');
+  document.getElementById('map-mode-bar')?.classList.add('hidden');
+  document.getElementById('side-quick-tabs')?.classList.add('hidden');
   document.getElementById('country-top-panel').classList.add('hidden');
   document.getElementById('treasury-panel').classList.add('hidden');
   document.getElementById('army-panel')?.classList.add('hidden');
@@ -1785,6 +1832,7 @@ function showCountrySelection() {
   resetCountryStates(createNewGameSeed());
   warfare.reset();
   army.reset();
+  diplomacy.reset();
   game.cities?.syncCapitals(game.countries);
   playerCountryIso3 = null;
   foreignCountry = null;
@@ -1810,6 +1858,8 @@ function confirmCountrySelection() {
   isCountrySelectionMode = false;
 
   document.getElementById('timeline').classList.remove('hidden');
+  document.getElementById('map-mode-bar')?.classList.remove('hidden');
+  document.getElementById('side-quick-tabs')?.classList.remove('hidden');
   document.getElementById('country-top-panel').classList.remove('hidden');
   document.getElementById('treasury-panel').classList.remove('hidden');
   document.getElementById('army-panel')?.classList.remove('hidden');
@@ -1849,6 +1899,7 @@ function saveGame() {
     states: exportCountryStates(),
     warfare: warfare.exportState(),
     army: army.exportState(),
+    diplomacy: diplomacy.exportState(),
   };
   try {
     localStorage.setItem('sovereign_save', JSON.stringify(save));
@@ -1878,6 +1929,7 @@ function loadGame() {
     importCountryStates(save.states);
     warfare.importState(save.warfare);
     army.importState(save.army);
+    diplomacy.importState(save.diplomacy);
     game.cities?.syncCapitals(game.countries);
     playerCountryIso3 = save.playerCountryIso3;
     army.playerIso3 = playerCountryIso3;
@@ -1891,6 +1943,8 @@ function loadGame() {
     game.start();
     initTimeline(save.date);
     document.getElementById('timeline').classList.remove('hidden');
+    document.getElementById('map-mode-bar')?.classList.remove('hidden');
+    document.getElementById('side-quick-tabs')?.classList.remove('hidden');
     document.getElementById('country-top-panel').classList.remove('hidden');
     document.getElementById('treasury-panel').classList.remove('hidden');
     document.getElementById('army-panel')?.classList.remove('hidden');
@@ -2046,6 +2100,7 @@ function handleTimeChange(date) {
   const dayIndex = Math.floor(hourIndex / 24);
   while (lastGameDay < dayIndex && daysPassed < 30) {
     for (const iso3 of countryIds) runDailyCycle(iso3);
+    diplomacy.runDailyCycle();
     lastGameDay++;
     daysPassed++;
   }
@@ -2094,11 +2149,12 @@ canvas.addEventListener('mousemove', (event) => {
 
   const country = game.countries.getCountryAt(x, y);
 
-  if (country && !selectedCountry) {
+  if (country && (!selectedCountry || activeMapMode !== 'political')) {
     lastTooltipCity = null;
-    if (lastTooltipCountry !== country.iso3) {
+    const tooltipText = getMapModeTooltip(country);
+    if (lastTooltipCountry !== country.iso3 || mapTooltip.textContent !== tooltipText) {
       lastTooltipCountry = country.iso3;
-      mapTooltip.textContent = getCountryName(country);
+      mapTooltip.textContent = tooltipText;
     }
     mapTooltip.style.left = (event.clientX + 12) + 'px';
     mapTooltip.style.top = (event.clientY + 12) + 'px';
@@ -2318,3 +2374,322 @@ canvas.addEventListener('contextmenu', (e) => {
   }
   updateArmyPanel();
 });
+
+// ---------- Карта режимов (Map Modes) ----------
+
+const mapModeBar = document.getElementById('map-mode-bar');
+const mapModeLegend = document.getElementById('map-mode-legend');
+const mapModeButtons = [...document.querySelectorAll('[data-map-mode]')];
+
+function getCountryPopulation(iso3) {
+  if (!game.cities?.ready) return 0;
+  let total = 0;
+  for (const city of game.cities.cities.values()) {
+    const owner = game.countries.countries.get(city.countryIso3)?.owner || city.countryIso3;
+    if (owner === iso3) total += city.population || 0;
+  }
+  return total;
+}
+
+function getMapModeColor(iso3, mode) {
+  if (mode === 'diplomatic') {
+    const refIso = foreignCountry?.iso3 || playerCountryIso3;
+    if (!refIso) return 'hsl(215, 14%, 38%)';
+    if (iso3 === refIso) return 'hsl(202, 75%, 48%)';
+    if (warfare?.getWar(refIso, iso3)) return 'hsl(0, 78%, 50%)';
+    const vassalInfo = warfare?.vassals?.get(iso3);
+    const refVassalInfo = warfare?.vassals?.get(refIso);
+    if (vassalInfo?.overlord === refIso || refVassalInfo?.overlord === iso3) {
+      return 'hsl(272, 65%, 54%)';
+    }
+    if (typeof window.__getDiplomaticColor === 'function') {
+      const dipColor = window.__getDiplomaticColor(refIso, iso3);
+      if (dipColor) return dipColor;
+    }
+    return 'hsl(215, 14%, 38%)';
+  }
+
+  if (mode === 'economy') {
+    const income = getIncomeBreakdown(iso3)?.daily || 0;
+    const pop = getCountryPopulation(iso3);
+    const score = Math.max(1, income + pop * 0.04);
+    // Логарифмическая шкала от ~50K до ~5M+
+    const minLog = Math.log10(50_000);
+    const maxLog = Math.log10(4_000_000);
+    const t = Math.max(0, Math.min(1, (Math.log10(score) - minLog) / (maxLog - minLog)));
+    const h = Math.round(18 + t * 118); // от янтарно-красного (18) к зелёному (136)
+    const s = Math.round(68 + t * 10);
+    const l = Math.round(34 + t * 14);
+    return `hsl(${h}, ${s}%, ${l}%)`;
+  }
+
+  return null;
+}
+
+function getMapModeTooltip(country) {
+  const baseName = getCountryName(country);
+  const ownerIso = country.owner || country.iso3;
+  if (activeMapMode === 'diplomatic') {
+    const refIso = foreignCountry?.iso3 || playerCountryIso3;
+    if (!refIso || refIso === ownerIso) return `${baseName} · ${i18n.lang === 'en' ? 'Selected' : 'Выбрана'}`;
+    if (warfare?.getWar(refIso, ownerIso)) return `${baseName} · ${i18n.lang === 'en' ? 'At War' : 'В войне'}`;
+    if (warfare?.vassals?.get(ownerIso)?.overlord === refIso) return `${baseName} · ${i18n.lang === 'en' ? 'Vassal' : 'Вассал'}`;
+    if (typeof window.__getDiplomaticTooltip === 'function') {
+      const extra = window.__getDiplomaticTooltip(refIso, ownerIso);
+      if (extra) return `${baseName} · ${extra}`;
+    }
+    return `${baseName} · ${i18n.lang === 'en' ? 'Neutral' : 'Нейтралитет'}`;
+  }
+  if (activeMapMode === 'economy') {
+    const income = getIncomeBreakdown(ownerIso)?.daily || 0;
+    const pop = getCountryPopulation(ownerIso);
+    const popStr = pop > 0 ? `${(pop / 1_000_000).toFixed(1)}M` : '—';
+    return `${baseName} · ${formatMoney(income)}/д · ${popStr} чел.`;
+  }
+  return baseName;
+}
+
+function updateMapModeLegend() {
+  if (!mapModeLegend) return;
+  const en = i18n.lang === 'en';
+  if (activeMapMode === 'diplomatic') {
+    mapModeLegend.classList.remove('hidden');
+    mapModeLegend.innerHTML = [
+      `<span><i class="legend-dot" style="background:hsl(202,75%,48%)"></i>${en ? 'You' : 'Вы'}</span>`,
+      `<span><i class="legend-dot" style="background:hsl(140,72%,45%)"></i>${en ? 'Ally/Trade' : 'Союз/Торг.'}</span>`,
+      `<span><i class="legend-dot" style="background:hsl(0,78%,50%)"></i>${en ? 'War' : 'Война'}</span>`,
+      `<span><i class="legend-dot" style="background:hsl(272,65%,54%)"></i>${en ? 'Vassal' : 'Вассал'}</span>`,
+    ].join('');
+  } else if (activeMapMode === 'economy') {
+    mapModeLegend.classList.remove('hidden');
+    mapModeLegend.innerHTML = [
+      `<span><i class="legend-dot" style="background:hsl(18,68%,34%)"></i>${en ? 'Low' : 'Низк.'}</span>`,
+      `<span><i class="legend-dot" style="background:hsl(75,73%,41%)"></i>${en ? 'Mid' : 'Сред.'}</span>`,
+      `<span><i class="legend-dot" style="background:hsl(136,78%,48%)"></i>${en ? 'High' : 'Высок.'}</span>`,
+    ].join('');
+  } else {
+    mapModeLegend.classList.add('hidden');
+    mapModeLegend.innerHTML = '';
+  }
+}
+
+function setMapMode(mode) {
+  const valid = ['political', 'physical', 'diplomatic', 'economy'];
+  activeMapMode = valid.includes(mode) ? mode : 'political';
+  game.countries.setMapMode(activeMapMode, getMapModeColor);
+  for (const btn of mapModeButtons) {
+    btn.classList.toggle('active', btn.dataset.mapMode === activeMapMode);
+  }
+  updateMapModeLegend();
+}
+
+for (const btn of mapModeButtons) {
+  btn.addEventListener('click', () => setMapMode(btn.dataset.mapMode));
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+  if (event.key === 'F1') { event.preventDefault(); setMapMode('political'); }
+  else if (event.key === 'F2') { event.preventDefault(); setMapMode('physical'); }
+  else if (event.key === 'F3') { event.preventDefault(); setMapMode('diplomatic'); }
+  else if (event.key === 'F4') { event.preventDefault(); setMapMode('economy'); }
+});
+
+// ---------- Экономика, ресурсы и строительство ----------
+
+setEconomyHooks({
+  getArmyUpkeep: (iso3) => army?.getUpkeepPerDay(iso3) || 0,
+  getDiplomacyIncomeMod: (iso3) => diplomacy.getIncomeModifier(iso3),
+  getCityEconomyBonus: (iso3) => Math.round(getCountryPopulation(iso3) * 0.015),
+});
+
+// ---------- Дипломатия и лента событий ----------
+
+window.__getDiplomacyIncomeMod = (iso3) => diplomacy.getIncomeModifier(iso3);
+
+window.__getDiplomaticColor = (refIso, iso3) => {
+  if (diplomacy.isAllied(refIso, iso3)) return 'hsl(140, 72%, 45%)';
+  if (diplomacy.hasTrade(refIso, iso3)) return 'hsl(165, 62%, 44%)';
+  if (diplomacy.hasSanctions(refIso, iso3) || diplomacy.hasSanctions(iso3, refIso)) return 'hsl(20, 76%, 48%)';
+  const rel = diplomacy.getRelation(refIso, iso3);
+  if (rel >= 35) return 'hsl(150, 45%, 42%)';
+  if (rel <= -35) return 'hsl(12, 62%, 44%)';
+  return null;
+};
+
+window.__getDiplomaticTooltip = (refIso, iso3) => {
+  const en = i18n.lang === 'en';
+  const rel = diplomacy.getRelation(refIso, iso3);
+  const relStr = `${rel > 0 ? '+' : ''}${rel}`;
+  if (diplomacy.isAllied(refIso, iso3)) return `${en ? 'Ally' : 'Союзник'} (${relStr})`;
+  if (diplomacy.hasTrade(refIso, iso3)) return `${en ? 'Trade' : 'Торговля'} (${relStr})`;
+  if (diplomacy.hasSanctions(refIso, iso3)) return `${en ? 'Sanctioned' : 'Санкции'} (${relStr})`;
+  return `${en ? 'Relations' : 'Отношения'}: ${relStr}`;
+};
+
+function pushWorldFeed(text, kind = 'info') {
+  const feed = document.getElementById('world-feed');
+  if (!feed) return;
+  feed.classList.remove('hidden');
+  const item = document.createElement('div');
+  item.className = `world-feed-item ${kind}`;
+  item.textContent = text;
+  feed.prepend(item);
+  while (feed.children.length > 4) feed.lastElementChild?.remove();
+  setTimeout(() => {
+    item.remove();
+    if (!feed.children.length) feed.classList.add('hidden');
+  }, 9000);
+}
+
+function renderForeignDiplomacy(country) {
+  if (!playerCountryIso3 || !country) return;
+  const targetIso = country.iso3;
+  const rel = diplomacy.getRelation(playerCountryIso3, targetIso);
+  const relEl = document.getElementById('foreign-relations-value');
+  if (relEl) {
+    relEl.textContent = `${rel > 0 ? '+' : ''}${rel}`;
+    relEl.className = 'foreign-relations-value ' + (rel >= 20 ? 'positive' : rel <= -20 ? 'negative' : 'neutral');
+  }
+  const en = i18n.lang === 'en';
+  const allied = diplomacy.isAllied(playerCountryIso3, targetIso);
+  const trading = diplomacy.hasTrade(playerCountryIso3, targetIso);
+  const sanctioned = diplomacy.hasSanctions(playerCountryIso3, targetIso);
+  const atWar = Boolean(warfare.getWar(playerCountryIso3, targetIso));
+  const sameOwner = country.owner === playerCountryIso3;
+
+  const improveBtn = document.getElementById('improve-relations-button');
+  const worsenBtn = document.getElementById('worsen-relations-button');
+  const allianceBtn = document.getElementById('propose-alliance-button');
+  const tradeBtn = document.getElementById('offer-trade-button');
+  const sanctionBtn = document.getElementById('impose-sanctions-button');
+
+  if (improveBtn) improveBtn.disabled = sameOwner || atWar;
+  if (worsenBtn) worsenBtn.disabled = sameOwner;
+  if (allianceBtn) {
+    allianceBtn.disabled = sameOwner || atWar || (!allied && rel < 35);
+    allianceBtn.textContent = allied
+      ? (en ? 'Break Alliance' : 'Разорвать альянс')
+      : (en ? 'Propose Alliance (25 PP)' : 'Предложить альянс (25 ПО)');
+  }
+  if (tradeBtn) {
+    tradeBtn.disabled = sameOwner || atWar || (!trading && rel < 0);
+    tradeBtn.textContent = trading
+      ? (en ? 'Cancel Trade' : 'Отменить торговлю')
+      : (en ? 'Offer Trade (15 PP)' : 'Предложить торговлю (15 ПО)');
+  }
+  if (sanctionBtn) {
+    sanctionBtn.disabled = sameOwner;
+    sanctionBtn.textContent = sanctioned
+      ? (en ? 'Lift Sanctions' : 'Снять санкции')
+      : (en ? 'Impose Sanctions (15 PP)' : 'Ввести санкции (15 ПО)');
+  }
+}
+
+function handleDiplomacyAction(fn, successMsg) {
+  if (!foreignCountry || !playerCountryIso3) return;
+  const state = getCountryState(playerCountryIso3);
+  const res = fn(state);
+  if (!res.ok) {
+    const reasons = {
+      'no-pp': 'Недостаточно политических очков.',
+      'low-relations': 'Слишком низкие отношения для этого договора.',
+      'sanctioned': 'Нельзя торговать при действующих санкциях.',
+    };
+    showNotification(reasons[res.reason] || 'Действие недоступно.', true);
+    return;
+  }
+  if (successMsg) pushWorldFeed(successMsg, 'diplomacy');
+  renderForeignDiplomacy(foreignCountry);
+  updateTopPanel(selectedCountry);
+  saveGame();
+}
+
+document.getElementById('improve-relations-button')?.addEventListener('click', () => {
+  handleDiplomacyAction((st) => diplomacy.improveRelations(playerCountryIso3, foreignCountry.iso3, st));
+});
+document.getElementById('worsen-relations-button')?.addEventListener('click', () => {
+  handleDiplomacyAction((st) => diplomacy.worsenRelations(playerCountryIso3, foreignCountry.iso3, st));
+});
+document.getElementById('propose-alliance-button')?.addEventListener('click', () => {
+  const allied = diplomacy.isAllied(playerCountryIso3, foreignCountry.iso3);
+  handleDiplomacyAction(
+    (st) => diplomacy.toggleAlliance(playerCountryIso3, foreignCountry.iso3, st),
+    allied ? null : `Заключён альянс с ${getCountryName(foreignCountry)}`
+  );
+});
+document.getElementById('offer-trade-button')?.addEventListener('click', () => {
+  const trading = diplomacy.hasTrade(playerCountryIso3, foreignCountry.iso3);
+  handleDiplomacyAction(
+    (st) => diplomacy.toggleTrade(playerCountryIso3, foreignCountry.iso3, st),
+    trading ? null : `Торговое соглашение с ${getCountryName(foreignCountry)}`
+  );
+});
+document.getElementById('impose-sanctions-button')?.addEventListener('click', () => {
+  const sanctioned = diplomacy.hasSanctions(playerCountryIso3, foreignCountry.iso3);
+  handleDiplomacyAction(
+    (st) => diplomacy.toggleSanctions(playerCountryIso3, foreignCountry.iso3, st),
+    sanctioned ? null : `Введены санкции против ${getCountryName(foreignCountry)}`
+  );
+});
+
+document.querySelectorAll('[data-quick-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.quickTab;
+    if (!tab || !selectedCountry) return;
+    const isMenuVisible = !countryMenuPanel.classList.contains('hidden') && countryMenuPanel.classList.contains('visible');
+    if (isMenuVisible && currentMenuTab === tab) {
+      closeCountryMenu();
+      return;
+    }
+    if (!isMenuVisible) openCountryMenu();
+    switchMenuTab(tab);
+  });
+});
+
+function renderEconomyTab() {
+  const iso3 = playerCountryIso3 || selectedCountry?.iso3;
+  if (!iso3) return;
+  const state = getCountryState(iso3);
+  const res = getCountryResources(iso3);
+  const buildings = getBuildings(iso3);
+  const en = i18n.lang === 'en';
+
+  const indEl = document.getElementById('res-industry');
+  const oilEl = document.getElementById('res-oil');
+  const steelEl = document.getElementById('res-steel');
+  if (indEl) indEl.textContent = String(res.industry);
+  if (oilEl) oilEl.textContent = String(res.oil);
+  if (steelEl) steelEl.textContent = String(res.steel);
+
+  const list = document.getElementById('economy-buildings-list');
+  if (!list) return;
+  list.innerHTML = '';
+
+  for (const cfg of Object.values(BUILDING_TYPES)) {
+    const level = buildings[cfg.id] || 0;
+    const isMax = level >= cfg.maxLevel;
+    const canAfford = state.treasury >= cfg.cost;
+
+    const card = document.createElement('div');
+    card.className = 'economy-building-card';
+    card.innerHTML = `
+      <div class="economy-building-info">
+        <div class="economy-building-title">${en ? cfg.nameEn : cfg.nameRu} (${level}/${cfg.maxLevel})</div>
+        <div class="economy-building-desc">${en ? cfg.descEn : cfg.descRu}</div>
+      </div>
+      <button class="economy-build-btn" type="button" ${isMax || !canAfford ? 'disabled' : ''}>
+        ${isMax ? (en ? 'Max' : 'Макс.') : formatMoney(cfg.cost)}
+      </button>
+    `;
+    const btn = card.querySelector('.economy-build-btn');
+    btn?.addEventListener('click', () => {
+      const result = constructBuilding(iso3, cfg.id);
+      if (result.ok) {
+        updateTopPanel(selectedCountry);
+        renderEconomyTab();
+      }
+    });
+    list.appendChild(card);
+  }
+}

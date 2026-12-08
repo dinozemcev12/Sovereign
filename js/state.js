@@ -25,6 +25,45 @@ import { createCountryPartyCatalog, getNationalName } from './country-profiles.j
 
 const stateCache = new Map();
 let activeGameSeed = 0;
+let economyHooks = {
+  getArmyUpkeep: null,
+  getDiplomacyIncomeMod: null,
+  getCityEconomyBonus: null,
+};
+
+export function setEconomyHooks(hooks = {}) {
+  economyHooks = { ...economyHooks, ...hooks };
+}
+
+export const BUILDING_TYPES = {
+  factories: {
+    id: 'factories',
+    nameRu: 'Заводы',
+    nameEn: 'Factories',
+    descRu: '+$45K/д к базовому доходу, +5 к промышленности',
+    descEn: '+$45K/day base income, +5 industry',
+    cost: 35_000_000,
+    maxLevel: 10,
+  },
+  infrastructure: {
+    id: 'infrastructure',
+    nameRu: 'Инфраструктура',
+    nameEn: 'Infrastructure',
+    descRu: '+5% к доходу экономики за уровень',
+    descEn: '+5% economy income per level',
+    cost: 25_000_000,
+    maxLevel: 10,
+  },
+  forts: {
+    id: 'forts',
+    nameRu: 'Укрепления',
+    nameEn: 'Fortifications',
+    descRu: '+8% к обороне войск на своей территории',
+    descEn: '+8% defense on home territory',
+    cost: 30_000_000,
+    maxLevel: 5,
+  },
+};
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -156,6 +195,12 @@ function createState(iso3) {
     },
     // Активные кампании: partyId -> [{ perDay, remainingDays }]
     boosts: {},
+    buildings: { factories: 0, infrastructure: 0, forts: 0 },
+    resources: {
+      industry: Math.round(10 + rng() * 40),
+      oil: Math.round(rng() * 35),
+      steel: Math.round(5 + rng() * 35),
+    },
   };
 
   // Стартовые законы тоже дают разовые эффекты и работают в экономике
@@ -238,6 +283,12 @@ export function importCountryStates(states) {
       },
       laws: saved.laws && typeof saved.laws === 'object' ? saved.laws : { ...DEFAULT_STARTING_LAWS },
       boosts: saved.boosts && typeof saved.boosts === 'object' ? saved.boosts : {},
+      buildings: saved.buildings && typeof saved.buildings === 'object'
+        ? { factories: 0, infrastructure: 0, forts: 0, ...saved.buildings }
+        : { factories: 0, infrastructure: 0, forts: 0 },
+      resources: saved.resources && typeof saved.resources === 'object'
+        ? saved.resources
+        : freshState.resources,
     });
   }
 }
@@ -373,18 +424,61 @@ export function getPartyIncomeModifier(iso3) {
   return totals.incomeModifier || 0;
 }
 
+export function getBuildings(iso3) {
+  const state = getCountryState(iso3);
+  if (!state.buildings) state.buildings = { factories: 0, infrastructure: 0, forts: 0 };
+  return state.buildings;
+}
+
+export function getCountryResources(iso3) {
+  const state = getCountryState(iso3);
+  const buildings = getBuildings(iso3);
+  const base = state.resources || { industry: 20, oil: 10, steel: 15 };
+  return {
+    industry: base.industry + (buildings.factories || 0) * 5,
+    oil: base.oil,
+    steel: base.steel,
+  };
+}
+
+export function constructBuilding(iso3, buildingId) {
+  const cfg = BUILDING_TYPES[buildingId];
+  if (!cfg) return { ok: false, reason: 'unknown' };
+  const state = getCountryState(iso3);
+  const buildings = getBuildings(iso3);
+  const level = buildings[buildingId] || 0;
+  if (level >= cfg.maxLevel) return { ok: false, reason: 'max-level' };
+  if (state.treasury < cfg.cost) return { ok: false, reason: 'no-treasury' };
+  state.treasury -= cfg.cost;
+  buildings[buildingId] = level + 1;
+  return { ok: true, level: buildings[buildingId], cost: cfg.cost };
+}
+
 export function getIncomeBreakdown(iso3) {
   const state = getCountryState(iso3);
+  const buildings = getBuildings(iso3);
+  const factoryBonus = (buildings.factories || 0) * 45_000;
+  const cityBonus = economyHooks.getCityEconomyBonus?.(iso3) || 0;
   const lawModifier = getLawIncomeModifier(iso3);
   const partyModifier = getPartyIncomeModifier(iso3);
-  const modifier = lawModifier + partyModifier;
-  const daily = Math.max(0, Math.round(state.baseIncome * (1 + modifier / 100)));
+  const infraModifier = (buildings.infrastructure || 0) * 5;
+  const tradeModifier = economyHooks.getDiplomacyIncomeMod?.(iso3) || 0;
+  const modifier = lawModifier + partyModifier + infraModifier + tradeModifier;
+  const grossDaily = Math.max(0, Math.round((state.baseIncome + factoryBonus + cityBonus) * (1 + modifier / 100)));
+  const armyUpkeep = economyHooks.getArmyUpkeep?.(iso3) || 0;
+  const daily = grossDaily - armyUpkeep;
 
   return {
     base: state.baseIncome,
+    factoryBonus,
+    cityBonus,
     lawModifier,
     partyModifier,
+    infraModifier,
+    tradeModifier,
     modifier,
+    grossDaily,
+    armyUpkeep,
     daily,
   };
 }
@@ -447,9 +541,13 @@ function getPartyBoostPerDay(state, partyId) {
 export function runDailyCycle(iso3) {
   const state = getCountryState(iso3);
 
-  // 1. Начисляем дневной доход в казну
+  // 1. Начисляем дневной доход в казну (с учётом содержания армии)
   const income = getDailyIncome(iso3);
-  state.treasury = Math.max(0, state.treasury + income);
+  state.treasury += income;
+  if (state.treasury < 0) {
+    state.treasury = 0;
+    state.stability = clamp(state.stability - 0.5, 0, 100);
+  }
 
   // 2. Меняем популярность партий: базовый дрейф + активные кампании
   const deltas = new Map(state.partyCatalog.map((party) => [party.id, party.dailySupport || 0]));

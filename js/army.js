@@ -17,6 +17,7 @@ export const UNIT_TYPES = {
     shortEn: 'Inf.',
     manpowerCost: 12,
     treasuryCost: 15_000_000,
+    upkeepPerDay: 25_000,
     speed: 18,
     attack: 1.0,
     defense: 1.35,
@@ -30,6 +31,7 @@ export const UNIT_TYPES = {
     shortEn: 'Mech.',
     manpowerCost: 16,
     treasuryCost: 32_000_000,
+    upkeepPerDay: 65_000,
     speed: 32,
     attack: 1.45,
     defense: 1.1,
@@ -43,6 +45,7 @@ export const UNIT_TYPES = {
     shortEn: 'Art.',
     manpowerCost: 10,
     treasuryCost: 28_000_000,
+    upkeepPerDay: 55_000,
     speed: 14,
     attack: 1.6,
     defense: 0.75,
@@ -634,8 +637,10 @@ export class ArmyManager {
     const expFactor = 1 + (unit.experience / 100) * 0.35;
     const supplyFactor = 0.5 + 0.5 * (unit.supply / 100);
     const moraleFactor = state ? 0.75 + (state.support || 50) / 200 : 1;
+    const fortFactor = isDefending && state?.buildings?.forts ? 1 + state.buildings.forts * 0.08 : 1;
+    const deficitFactor = state && state.treasury <= 0 ? 0.8 : 1;
     const flankPenalty = 1 / (1 + Math.max(0, flankCount - 1) * 0.25);
-    return Math.max(0.5, unit.men * baseRole * orgFactor * expFactor * supplyFactor * moraleFactor * flankPenalty);
+    return Math.max(0.5, unit.men * baseRole * orgFactor * expFactor * supplyFactor * moraleFactor * fortFactor * deficitFactor * flankPenalty);
   }
 
   _createVisionSprite() {
@@ -804,7 +809,8 @@ export class ArmyManager {
       this._aiCooldown.set(iso3, Math.max(0, cd));
 
       const ownUnits = this.units.filter((u) => u.owner === iso3);
-      if (cd <= 0) {
+      const aiState = this.getCountryState?.(iso3);
+      if (cd <= 0 && (!aiState || aiState.treasury >= 20_000_000)) {
         const types = ['infantry', 'mechanized', 'artillery'];
         const chosen = types[ownUnits.length % types.length];
         const res = this.recruitUnit(iso3, chosen);
@@ -812,23 +818,37 @@ export class ArmyManager {
       }
 
       // Направляем свободные бригады к вражеским юнитам или городам
+      const enemies = this.units.filter((e) => this.areAtWar(iso3, e.owner));
+      const enemyCities = [];
+      if (!enemies.length && this.cities?.ready) {
+        for (const city of this.cities.cities.values()) {
+          const cOwner = this.getCityOwner(city);
+          if (cOwner && this.areAtWar(iso3, cOwner)) enemyCities.push(city);
+        }
+      }
+
       for (const unit of ownUnits) {
         if (unit.order !== 'hold' || unit.inCombat || unit.organization < 45) continue;
-        const enemies = this.units.filter((e) => this.areAtWar(iso3, e.owner));
-        if (enemies.length) {
-          let nearest = enemies[0];
+        const targets = enemies.length ? enemies : enemyCities;
+        if (targets.length) {
+          let nearest = targets[0];
           let bestDist = Math.hypot(nearest.x - unit.x, nearest.y - unit.y);
-          for (const e of enemies) {
-            const d = Math.hypot(e.x - unit.x, e.y - unit.y);
+          for (const t of targets) {
+            const d = Math.hypot(t.x - unit.x, t.y - unit.y);
             if (d < bestDist) {
               bestDist = d;
-              nearest = e;
+              nearest = t;
             }
           }
-          unit.order = 'attack';
-          unit.target = { x: nearest.x, y: nearest.y, targetUnitId: nearest.id };
-          unit.waypoints = this._computePath(unit.x, unit.y, nearest.x, nearest.y, unit.owner);
-          unit.entrench = 0;
+          const path = this._computePath(unit.x, unit.y, nearest.x, nearest.y, unit.owner);
+          if (path) {
+            unit.order = 'attack';
+            unit.target = nearest.id && enemies.length
+              ? { x: nearest.x, y: nearest.y, targetUnitId: nearest.id }
+              : { x: nearest.x, y: nearest.y };
+            unit.waypoints = path;
+            unit.entrench = 0;
+          }
         }
       }
     }
@@ -1486,6 +1506,15 @@ export class ArmyManager {
 
     // 4. Туман войны
     if (playerIso3) this._drawFogOfWar(ctx, playerIso3, view);
+  }
+
+  getUpkeepPerDay(iso3) {
+    let total = 0;
+    for (const unit of this.units) {
+      if (unit.owner !== iso3) continue;
+      total += UNIT_TYPES[unit.type]?.upkeepPerDay || 0;
+    }
+    return total;
   }
 
   exportState() {

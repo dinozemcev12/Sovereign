@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="style.css?v=9" />
   <link rel="stylesheet" href="foreign-country.css" />
   <link rel="stylesheet" href="army.css" />
+  <link rel="stylesheet" href="map-modes.css" />
+  <link rel="stylesheet" href="economy-diplomacy.css" />
 </head>
 <body>
 
@@ -95,7 +97,6 @@
         <button class="menu-tab active" data-tab="overview" data-i18n="tab-overview">Обзор</button>
         <button class="menu-tab" data-tab="politics" data-i18n="tab-politics">Политика</button>
         <button class="menu-tab" data-tab="laws" data-i18n="tab-laws">Законы</button>
-        <button class="menu-tab" data-tab="army">Армия</button>
       </div>
 
       <!-- Вкладка: Обзор -->
@@ -218,6 +219,22 @@
 
         <div class="army-hint" id="army-hint">ЛКМ — выбрать (Shift+ЛКМ — рамка) • ПКМ по карте/врагу — приказ</div>
       </div>
+
+      <!-- Вкладка: Экономика -->
+      <div class="menu-tab-panel" id="tab-economy">
+        <div class="economy-section">
+          <h4 class="economy-subtitle">Ресурсы</h4>
+          <div class="economy-resources-grid" id="economy-resources-grid">
+            <div class="economy-res-item"><span>Промышленность</span><strong id="res-industry">0</strong></div>
+            <div class="economy-res-item"><span>Нефть</span><strong id="res-oil">0</strong></div>
+            <div class="economy-res-item"><span>Сталь</span><strong id="res-steel">0</strong></div>
+          </div>
+        </div>
+        <div class="economy-section">
+          <h4 class="economy-subtitle">Строительство</h4>
+          <div class="economy-buildings-list" id="economy-buildings-list"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -242,16 +259,20 @@
       </div>
       <section class="foreign-diplomacy-section" aria-labelledby="foreign-diplomacy-title">
         <h3 id="foreign-diplomacy-title" data-i18n="diplomacy-actions">Дипломатические действия</h3>
+        <div class="foreign-relations-bar" id="foreign-relations-bar">
+          <span data-i18n="relations-label">Отношения</span>
+          <strong class="foreign-relations-value neutral" id="foreign-relations-value">0</strong>
+        </div>
         <p class="foreign-diplomacy-hint" id="war-status">Для объявления войны нужны общая граница и соседство.</p>
         <div class="front-status hidden" id="front-status"></div>
         <div class="foreign-diplomacy-actions">
-          <button class="action-btn" type="button" disabled data-i18n="improve-relations">Улучшить отношения</button>
-          <button class="action-btn" type="button" disabled data-i18n="propose-alliance">Предложить альянс</button>
+          <button class="action-btn" id="improve-relations-button" type="button" data-i18n="improve-relations">Улучшить отношения (15 ПО)</button>
+          <button class="action-btn" id="propose-alliance-button" type="button" data-i18n="propose-alliance">Предложить альянс (25 ПО)</button>
           <button class="action-btn danger" id="declare-war-button" type="button">Объявить войну</button>
           <button class="action-btn" id="end-war-button" type="button" disabled>Завершить войну</button>
-          <button class="action-btn danger" type="button" disabled data-i18n="impose-sanctions">Ввести санкции</button>
-          <button class="action-btn danger" type="button" disabled data-i18n="worsen-relations">Ухудшить отношения</button>
-          <button class="action-btn" type="button" disabled data-i18n="offer-trade">Предложить торговлю</button>
+          <button class="action-btn danger" id="impose-sanctions-button" type="button" data-i18n="impose-sanctions">Ввести санкции (15 ПО)</button>
+          <button class="action-btn danger" id="worsen-relations-button" type="button" data-i18n="worsen-relations">Ухудшить отношения (10 ПО)</button>
+          <button class="action-btn" id="offer-trade-button" type="button" data-i18n="offer-trade">Предложить торговлю (15 ПО)</button>
         </div>
       </section>
     </div>
@@ -351,7 +372,41 @@
         <span class="treasury-label" data-i18n="party-effect">Партия</span>
         <span class="treasury-modifier neutral" id="income-party-modifier">0%</span>
       </div>
+      <div class="treasury-row treasury-row-sub">
+        <span class="treasury-label" data-i18n="army-upkeep">Содержание армии</span>
+        <span class="treasury-modifier neutral" id="income-army-upkeep">$0</span>
+      </div>
     </div>
+  </div>
+
+  <!-- Боковые кнопки быстрого доступа справа (Экономика / Армия) -->
+  <div class="side-quick-tabs hidden" id="side-quick-tabs" role="navigation" aria-label="Быстрый доступ">
+    <button class="side-quick-tab" data-quick-tab="economy" type="button" data-i18n="tab-economy">Экономика</button>
+    <button class="side-quick-tab" data-quick-tab="army" type="button" data-i18n="tab-army">Армия</button>
+  </div>
+
+  <!-- Лента мировых событий (справа снизу над таймлайном) -->
+  <div class="world-feed hidden" id="world-feed" aria-live="polite"></div>
+
+  <!-- Режимы карты (слева снизу) — скрыты до выбора страны -->
+  <div class="map-mode-bar hidden" id="map-mode-bar" role="toolbar" aria-label="Режимы карты">
+    <button class="map-mode-btn active" data-map-mode="political" title="Политическая карта (F1)">
+      <span class="map-mode-label" data-i18n="map-mode-political">Полит.</span>
+      <span class="map-mode-hotkey">F1</span>
+    </button>
+    <button class="map-mode-btn" data-map-mode="physical" title="Физическая карта (F2)">
+      <span class="map-mode-label" data-i18n="map-mode-physical">Физ.</span>
+      <span class="map-mode-hotkey">F2</span>
+    </button>
+    <button class="map-mode-btn" data-map-mode="diplomatic" title="Дипломатическая карта (F3)">
+      <span class="map-mode-label" data-i18n="map-mode-diplomatic">Диплом.</span>
+      <span class="map-mode-hotkey">F3</span>
+    </button>
+    <button class="map-mode-btn" data-map-mode="economy" title="Экономика и население (F4)">
+      <span class="map-mode-label" data-i18n="map-mode-economy">Экон.</span>
+      <span class="map-mode-hotkey">F4</span>
+    </button>
+    <div class="map-mode-legend hidden" id="map-mode-legend"></div>
   </div>
 
   <!-- Таймлайн — скрыт до выбора страны -->

@@ -57,6 +57,8 @@ export class CountryLayer {
     this._claimAdjustedLabelSignature = null;
     this.selectedCountry = null;
     this.currentLang = options.language || 'en'; // Текущий язык для подписей
+    this.mapMode = 'political'; // 'political' | 'physical' | 'diplomatic' | 'economy'
+    this.mapModeColorProvider = null;
 
     // Кэш путей для каждого зума
     this.pathCache = new Map(); // zoomLevel -> Map<iso3, Path2D>
@@ -87,6 +89,19 @@ export class CountryLayer {
 
   getCountryColor(iso3) {
     return this._getCountryColor(iso3);
+  }
+
+  setMapMode(mode, colorProvider = null) {
+    this.mapMode = mode || 'political';
+    this.mapModeColorProvider = typeof colorProvider === 'function' ? colorProvider : null;
+  }
+
+  _getFillColorForOwner(ownerIso3) {
+    if (this.mapMode !== 'political' && typeof this.mapModeColorProvider === 'function') {
+      const provided = this.mapModeColorProvider(ownerIso3, this.mapMode);
+      if (provided) return provided;
+    }
+    return this._getCountryColor(ownerIso3);
   }
 
   async _loadData(url) {
@@ -1144,13 +1159,17 @@ export class CountryLayer {
       // opacity used for the new owner's country fill.
       ctx.save();
       ctx.clip(cached);
-      // draw() expects screen coordinates and installs its own world transform.
-      // Reset the existing world transform first; the clip stays fixed on canvas.
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      this.map.draw(ctx);
-      ctx.restore();
-      ctx.fillStyle = this._hexToRgba(this._getCountryColor(claim.owner), this._computeFillOpacity(map.zoom));
-      ctx.fill(cached);
+      if (this.mapMode !== 'physical') {
+        // draw() expects screen coordinates and installs its own world transform.
+        // Reset the existing world transform first; the clip stays fixed on canvas.
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        this.map.draw(ctx);
+        ctx.restore();
+        ctx.fillStyle = this._hexToRgba(this._getFillColorForOwner(claim.owner), this._computeFillOpacity(map.zoom));
+        ctx.fill(cached);
+      } else {
+        ctx.restore();
+      }
       // Граница переданного участка становится частью новой границы владельца.
       ctx.strokeStyle = this.style.borderColor;
       ctx.lineWidth = this.style.borderWidth / map.zoom;
@@ -1271,18 +1290,19 @@ export class CountryLayer {
     const isHovered = this.hoveredCountry === country.iso3;
     const isSelected = this.selectedCountry === country.iso3;
 
-    // Цвет страны (детерминированный по ISO коду)
-    const countryColor = this._getCountryColor(country.owner || country.iso3);
-    // Заливка зависит от зума: 70% при малом, плавно до 20% при приближении
-    const fillColor = this._hexToRgba(countryColor, this._computeFillOpacity(zoom));
-    
     // Единый аккуратный цвет границ для всех стран
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.lineWidth = this.style.borderWidth / zoom;
-    
-    ctx.fillStyle = fillColor;
-    ctx.fill(path);
+
+    if (this.mapMode !== 'physical') {
+      // Цвет страны (политический или из активного режима карты)
+      const countryColor = this._getFillColorForOwner(country.owner || country.iso3);
+      // Заливка зависит от зума: 70% при малом, плавно до 20% при приближении
+      const fillColor = this._hexToRgba(countryColor, this._computeFillOpacity(zoom));
+      ctx.fillStyle = fillColor;
+      ctx.fill(path);
+    }
 
     if (isHovered || isSelected) {
       ctx.fillStyle = isSelected ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.025)';
