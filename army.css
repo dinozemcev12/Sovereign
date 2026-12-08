@@ -88,6 +88,16 @@
   color: #94a3b8;
 }
 
+.fort-build-btn {
+  border-color: rgba(251, 191, 36, 0.38);
+  background: rgba(120, 83, 18, 0.32);
+}
+
+.fort-build-btn.active {
+  border-color: #fbbf24;
+  background: rgba(180, 120, 20, 0.48);
+}
+
 .army-selection-box {
   padding-top: 6px;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
@@ -115,6 +125,60 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
+}
+
+.army-group-orders {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 160;
+  width: min(480px, calc(100vw - 28px));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid rgba(96, 165, 250, 0.32);
+  border-radius: 11px;
+  background: rgba(13, 18, 28, 0.94);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.army-group-orders.hidden {
+  display: none;
+}
+
+.army-group-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.army-group-row .army-btn.active {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, 0.36);
+}
+
+.army-country-select {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 10px;
+}
+
+#game.army-command-active {
+  cursor: crosshair;
+}
+
+@media (max-width: 900px) {
+  .army-group-orders:not(.hidden) {
+    bottom: 92px;
+  }
 }
 
 .army-hint {

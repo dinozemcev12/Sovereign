@@ -55,6 +55,9 @@ export const UNIT_TYPES = {
 
 const CELL_SIZE = 24;
 const OCC_CELL = 10;
+const COMBAT_CELL_SIZE = 64;
+export const FORTIFICATION_COST = 30_000_000;
+const FORTIFICATION_DEFENSE_BONUS = 0.25;
 
 export class ArmyManager {
   constructor(map, countries, cities, warfare, getCountryState) {
@@ -67,15 +70,22 @@ export class ArmyManager {
     this.units = [];
     this.selectedIds = new Set();
     this.activeBattles = [];
+    this.groupPlans = [];
+    this.commandDraft = null;
+    this.fortifications = [];
+    this.nextFortificationId = 1;
     this.nextId = 1;
     this.cityControl = new Map(); // cityId -> ownerIso3
     this.occupiedCells = new Map(); // "gx,gy" -> { owner, targetIso3 }
     this._occPathCache = new Map(); // "targetIso3:owner" -> Path2D
     this._occDirty = true;
     this._landCache = new Map(); // "gx,gy" -> boolean
+    this._landCountryCache = new Map(); // "gx,gy" -> country ISO for path access checks
     this._fogCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
     this._visionSprite = this._createVisionSprite();
     this._playerCitiesCache = { iso3: null, cities: [], version: -1 };
+    this._citySpatialIndex = null;
+    this._citySpatialCellSize = 128;
     this._cityControlVersion = 0;
     this._lastDrawTime = performance.now();
     this._aiCooldown = new Map(); // iso3 -> hours until next recruit
@@ -86,10 +96,15 @@ export class ArmyManager {
     this.units = [];
     this.selectedIds.clear();
     this.activeBattles = [];
+    this.groupPlans = [];
+    this.commandDraft = null;
+    this.fortifications = [];
+    this.nextFortificationId = 1;
     this.nextId = 1;
     this.cityControl.clear();
     this._cityControlVersion++;
     this._playerCitiesCache = { iso3: null, cities: [], version: -1 };
+    this._citySpatialIndex = null;
     this.occupiedCells.clear();
     this._occPathCache.clear();
     this._occDirty = true;
@@ -349,7 +364,7 @@ export class ArmyManager {
         let destX = target.x;
         let destY = target.y;
         if (!target.targetUnitId) {
-          const spread = count > 1 ? 14 : 0;
+          const spread = target.groupTarget ? 0 : count > 1 ? 14 : 0;
           const angle = (idx / count) * Math.PI * 2;
           const sx = clamp(target.x + Math.cos(angle) * spread, 0, this.map.width);
           const sy = clamp(target.y + Math.sin(angle) * spread, 0, this.map.height);
@@ -372,7 +387,182 @@ export class ArmyManager {
         ordered++;
       }
     });
+    if (ordered) {
+      const unitIds = new Set(selected.map((unit) => unit.id));
+      this.groupPlans = this.groupPlans.filter((plan) => !plan.unitIds?.some((id) => unitIds.has(id)));
+    }
     return { ok: ordered > 0, ordered, blocked, reason: blocked > 0 && ordered === 0 ? 'water-blocked' : null };
+  }
+
+  _setGroupPlan(plan) {
+    const unitIds = new Set(plan.unitIds || []);
+    this.groupPlans = this.groupPlans.filter((existing) => !existing.unitIds?.some((id) => unitIds.has(id)));
+    this.groupPlans.push(plan);
+  }
+
+  orderGroupDefend(rect, playerIso3) {
+    const selected = this.getSelectedUnits(playerIso3);
+    if (selected.length < 2) return { ok: false, reason: 'select-more' };
+    const left = Math.min(rect.x1, rect.x2);
+    const right = Math.max(rect.x1, rect.x2);
+    const top = Math.min(rect.y1, rect.y2);
+    const bottom = Math.max(rect.y1, rect.y2);
+    const cols = Math.max(1, Math.ceil(Math.sqrt(selected.length * Math.max(right - left, 1) / Math.max(bottom - top, 1))));
+    const rows = Math.ceil(selected.length / cols);
+    let ordered = 0;
+    selected.forEach((unit, index) => {
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      const target = {
+        x: left + (right - left) * (col + 0.5) / cols,
+        y: top + (bottom - top) * (row + 0.5) / rows,
+      };
+      const path = this._computePath(unit.x, unit.y, target.x, target.y, unit.owner);
+      if (!path) return;
+      unit.order = 'defend';
+      unit.target = target;
+      unit.waypoints = path;
+      unit.entrench = 0;
+      ordered++;
+    });
+    if (ordered) this._setGroupPlan({ type: 'defend', owner: playerIso3, unitIds: selected.map((u) => u.id), points: [
+      { x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom },
+    ] });
+    return { ok: ordered > 0, ordered, blocked: selected.length - ordered, reason: ordered ? null : 'water-blocked' };
+  }
+
+  orderGroupAttack(start, destination, playerIso3) {
+    const selected = this.getSelectedUnits(playerIso3);
+    if (selected.length < 2) return { ok: false, reason: 'select-more' };
+    const targetCountry = this._countryAtWorld(destination.x, destination.y);
+    const order = targetCountry && this.areAtWar(playerIso3, targetCountry.owner) ? 'attack' : 'move';
+    const result = this.issueOrderToSelected(order, { ...destination, groupTarget: true }, playerIso3);
+    if (!result.ok) return result;
+    this._setGroupPlan({ type: 'attack', owner: playerIso3, unitIds: selected.map((u) => u.id), points: [start, destination] });
+    return result;
+  }
+
+  orderGroupBorder(targetIso3, playerIso3) {
+    const selected = this.getSelectedUnits(playerIso3);
+    const target = this.countries.countries.get(targetIso3);
+    if (selected.length < 2 || !target?.geometry) return { ok: false, reason: 'invalid-target' };
+    const geometry = target.geometry;
+    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates]
+      : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+    const candidates = [];
+    const friendlyCountries = [...this.countries.countries.values()].filter((country) => country.owner === playerIso3);
+    for (const polygon of polygons) {
+      const ring = this.countries._projectCoords(polygon[0] || []);
+      let nextSample = 55;
+      for (let i = 1; i < ring.length; i++) {
+        const a = ring[i - 1], b = ring[i];
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        while (length > 0 && nextSample <= length) {
+          const t = nextSample / length;
+          const x = a[0] + (b[0] - a[0]) * t;
+          const y = a[1] + (b[1] - a[1]) * t;
+          let homePoint = null;
+          for (let angleStep = 0; angleStep < 8; angleStep++) {
+            const angle = angleStep * Math.PI / 4;
+            const px = x + Math.cos(angle) * 7;
+            const py = y + Math.sin(angle) * 7;
+            const country = friendlyCountries.find((item) => this.countries._pointInCountry(item, px, py));
+            if (country?.owner === playerIso3) {
+              homePoint = { x: px, y: py, nx: Math.cos(angle), ny: Math.sin(angle) };
+              break;
+            }
+          }
+          if (homePoint) candidates.push(homePoint);
+          nextSample += 110;
+        }
+        nextSample -= length;
+      }
+    }
+    if (!candidates.length) return { ok: false, reason: 'no-border' };
+
+    let ordered = 0;
+    const useCounts = Array(candidates.length).fill(0);
+    const assignedPoints = [];
+    for (const unit of selected) {
+      let point = null;
+      let path = null;
+      // Точек на короткой границе может быть меньше, чем дивизий.
+      // Выбираем свободные участки в первую очередь, но разрешаем занимать одну позицию нескольким частям.
+      const ranked = candidates.map((candidate, index) => ({
+        candidate,
+        index,
+        score: Math.hypot(unit.x - candidate.x, unit.y - candidate.y) + useCounts[index] * 45,
+      })).sort((a, b) => a.score - b.score);
+      for (const { candidate, index } of ranked) {
+        const slot = useCounts[index];
+        const rank = Math.ceil(slot / 2);
+        const side = slot % 2 ? 1 : -1;
+        let destination = { x: candidate.x, y: candidate.y };
+        if (slot > 0) {
+          const tangentX = -candidate.ny;
+          const tangentY = candidate.nx;
+          const spreadX = candidate.x + candidate.nx * rank * 16 + tangentX * side * 8;
+          const spreadY = candidate.y + candidate.ny * rank * 16 + tangentY * side * 8;
+          if (this._canUnitEnterWorld(playerIso3, spreadX, spreadY)) destination = { x: spreadX, y: spreadY };
+        }
+        const candidatePath = this._computePath(unit.x, unit.y, destination.x, destination.y, unit.owner);
+        if (candidatePath) {
+          point = destination;
+          path = candidatePath;
+          useCounts[index]++;
+          break;
+        }
+      }
+      if (!path) continue;
+      unit.order = 'move';
+      unit.target = point;
+      unit.waypoints = path;
+      unit.entrench = 0;
+      assignedPoints.push(point);
+      ordered++;
+    }
+    if (ordered) this._setGroupPlan({ type: 'border', owner: playerIso3, targetIso3, unitIds: selected.map((u) => u.id), points: assignedPoints });
+    return { ok: ordered > 0, ordered, blocked: selected.length - ordered, reason: ordered ? null : 'no-border' };
+  }
+
+  constructFortification(rect, ownerIso3) {
+    const state = this.getCountryState(ownerIso3);
+    if (!state) return { ok: false, reason: 'invalid-owner' };
+    if (state.treasury < FORTIFICATION_COST) return { ok: false, reason: 'no-treasury' };
+    const bounds = {
+      left: clamp(Math.min(rect.x1, rect.x2), 0, this.map.width),
+      top: clamp(Math.min(rect.y1, rect.y2), 0, this.map.height),
+      right: clamp(Math.max(rect.x1, rect.x2), 0, this.map.width),
+      bottom: clamp(Math.max(rect.y1, rect.y2), 0, this.map.height),
+    };
+    if (bounds.right - bounds.left < 36 || bounds.bottom - bounds.top < 36) return { ok: false, reason: 'area-too-small' };
+
+    let ownLand = 0;
+    const samples = 25;
+    for (let index = 0; index < samples; index++) {
+      const col = index % 5;
+      const row = Math.floor(index / 5);
+      const x = bounds.left + (bounds.right - bounds.left) * (col + 0.5) / 5;
+      const y = bounds.top + (bounds.bottom - bounds.top) * (row + 0.5) / 5;
+      if (this._countryAtWorld(x, y)?.owner === ownerIso3) ownLand++;
+    }
+    if (ownLand < Math.ceil(samples * 0.6)) return { ok: false, reason: 'not-own-territory' };
+
+    const overlaps = this.fortifications.some((fort) => fort.owner === ownerIso3 &&
+      bounds.left < fort.bounds.right && bounds.right > fort.bounds.left &&
+      bounds.top < fort.bounds.bottom && bounds.bottom > fort.bounds.top);
+    if (overlaps) return { ok: false, reason: 'overlap' };
+
+    state.treasury -= FORTIFICATION_COST;
+    const fortification = {
+      id: this.nextFortificationId++,
+      owner: ownerIso3,
+      bounds,
+      level: 1,
+      defenseBonus: FORTIFICATION_DEFENSE_BONUS,
+    };
+    this.fortifications.push(fortification);
+    return { ok: true, fortification, cost: FORTIFICATION_COST };
   }
 
   disbandSelected(playerIso3) {
@@ -386,6 +576,7 @@ export class ArmyManager {
     }
     if (state) state.manpower += returned;
     const ids = new Set(selected.map((u) => u.id));
+    this.groupPlans = this.groupPlans.filter((plan) => !plan.unitIds?.some((id) => ids.has(id)));
     this.units = this.units.filter((u) => !ids.has(u.id));
     return selected.length;
   }
@@ -394,7 +585,52 @@ export class ArmyManager {
     return this.units.find((u) => u.id === id) || null;
   }
 
-  _getNearestFriendlyCity(unit) {
+  _getCitySpatialIndex() {
+    if (!this.cities?.ready) return null;
+    if (this._citySpatialIndex) return this._citySpatialIndex;
+    const index = new Map();
+    const cellSize = this._citySpatialCellSize;
+    for (const city of this.cities.cities.values()) {
+      const key = `${Math.floor(city.x / cellSize)},${Math.floor(city.y / cellSize)}`;
+      if (!index.has(key)) index.set(key, []);
+      index.get(key).push(city);
+    }
+    this._citySpatialIndex = index;
+    return index;
+  }
+
+  _getCitiesNear(x, y, radius) {
+    const index = this._getCitySpatialIndex();
+    if (!index) return [];
+    const cellSize = this._citySpatialCellSize;
+    const gx = Math.floor(x / cellSize);
+    const gy = Math.floor(y / cellSize);
+    const range = Math.ceil(radius / cellSize);
+    const radiusSq = radius * radius;
+    const result = [];
+    for (let dx = -range; dx <= range; dx++) {
+      for (let dy = -range; dy <= range; dy++) {
+        for (const city of index.get(`${gx + dx},${gy + dy}`) || []) {
+          const cx = city.x - x;
+          const cy = city.y - y;
+          if (cx * cx + cy * cy <= radiusSq) result.push(city);
+        }
+      }
+    }
+    return result;
+  }
+
+  _getNearestFriendlyCity(unit, maxDistance = Infinity) {
+    if (Number.isFinite(maxDistance)) {
+      let best = null;
+      let bestDist = maxDistance;
+      for (const city of this._getCitiesNear(unit.x, unit.y, maxDistance)) {
+        if (this.getCityOwner(city) !== unit.owner) continue;
+        const d = Math.hypot(city.x - unit.x, city.y - unit.y);
+        if (d < bestDist) { bestDist = d; best = { city, dist: d }; }
+      }
+      return best;
+    }
     let best = null;
     let bestDist = Infinity;
     const cities = this._getPlayerCitiesFast(unit.owner);
@@ -422,6 +658,7 @@ export class ArmyManager {
 
     for (const unit of this.units) {
       const spec = UNIT_TYPES[unit.type] || UNIT_TYPES.infantry;
+      unit.targetRepathCooldown = Math.max(0, (unit.targetRepathCooldown || 0) - Math.min(dt, 0.1));
       if (unit.order === 'hold' || !unit.target) continue;
 
       if (unit.target.targetUnitId) {
@@ -432,10 +669,14 @@ export class ArmyManager {
           unit.waypoints = null;
           continue;
         }
-        if (Math.hypot(enemy.x - unit.target.x, enemy.y - unit.target.y) > CELL_SIZE) {
-          unit.target.x = enemy.x;
-          unit.target.y = enemy.y;
-          unit.waypoints = this._computePath(unit.x, unit.y, enemy.x, enemy.y, unit.owner);
+        if (Math.hypot(enemy.x - unit.target.x, enemy.y - unit.target.y) > CELL_SIZE && unit.targetRepathCooldown <= 0) {
+          const path = this._computePath(unit.x, unit.y, enemy.x, enemy.y, unit.owner);
+          unit.targetRepathCooldown = 0.8;
+          if (path) {
+            unit.target.x = enemy.x;
+            unit.target.y = enemy.y;
+            unit.waypoints = path;
+          }
         }
       }
 
@@ -449,7 +690,7 @@ export class ArmyManager {
       if (dist <= stopDist) {
         if (!isFinalWp) {
           unit.waypoints.shift();
-        } else if (unit.order === 'move' || unit.order === 'retreat') {
+        } else if (unit.order === 'move' || unit.order === 'retreat' || unit.order === 'defend') {
           unit.order = 'hold';
           unit.target = null;
           unit.waypoints = null;
@@ -512,23 +753,41 @@ export class ArmyManager {
     const pairs = [];
     const engagedCount = new Map();
 
+    const combatGrid = new Map();
+    for (let index = 0; index < this.units.length; index++) {
+      const unit = this.units[index];
+      if (unit.men <= 0) continue;
+      const gx = Math.floor(unit.x / COMBAT_CELL_SIZE);
+      const gy = Math.floor(unit.y / COMBAT_CELL_SIZE);
+      const key = `${gx},${gy}`;
+      if (!combatGrid.has(key)) combatGrid.set(key, []);
+      combatGrid.get(key).push({ unit, index });
+    }
+
     for (let i = 0; i < this.units.length; i++) {
       const a = this.units[i];
       if (a.men <= 0) continue;
-      for (let j = i + 1; j < this.units.length; j++) {
-        const b = this.units[j];
-        if (b.men <= 0 || !this.areAtWar(a.owner, b.owner)) continue;
-        const specA = UNIT_TYPES[a.type] || UNIT_TYPES.infantry;
-        const specB = UNIT_TYPES[b.type] || UNIT_TYPES.infantry;
-        const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        const engageRange = Math.max(specA.range, specB.range);
-        if (dist > engageRange) continue;
+      const gx = Math.floor(a.x / COMBAT_CELL_SIZE);
+      const gy = Math.floor(a.y / COMBAT_CELL_SIZE);
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          for (const candidate of combatGrid.get(`${gx + ox},${gy + oy}`) || []) {
+            if (candidate.index <= i) continue;
+            const b = candidate.unit;
+            if (!this.areAtWar(a.owner, b.owner)) continue;
+            const specA = UNIT_TYPES[a.type] || UNIT_TYPES.infantry;
+            const specB = UNIT_TYPES[b.type] || UNIT_TYPES.infantry;
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            const engageRange = Math.max(specA.range, specB.range);
+            if (dist > engageRange) continue;
 
-        a.inCombat = true;
-        b.inCombat = true;
-        engagedCount.set(a.id, (engagedCount.get(a.id) || 0) + 1);
-        engagedCount.set(b.id, (engagedCount.get(b.id) || 0) + 1);
-        pairs.push({ a, b, specA, specB, dist });
+            a.inCombat = true;
+            b.inCombat = true;
+            engagedCount.set(a.id, (engagedCount.get(a.id) || 0) + 1);
+            engagedCount.set(b.id, (engagedCount.get(b.id) || 0) + 1);
+            pairs.push({ a, b, specA, specB, dist });
+          }
+        }
       }
     }
 
@@ -557,6 +816,7 @@ export class ArmyManager {
         aOwner: a.owner, bOwner: b.owner,
         aType: a.type, bType: b.type,
         ratio: powerA / Math.max(0.1, powerA + powerB),
+        startedAt: Date.now(),
       });
     }
 
@@ -596,7 +856,7 @@ export class ArmyManager {
 
     // 4. Снабжение и пополнение
     for (const unit of this.units) {
-      const nearest = this._getNearestFriendlyCity(unit);
+      const nearest = this._getNearestFriendlyCity(unit, 260);
       const dist = nearest ? nearest.dist : Infinity;
       const targetSupply = dist < 130 ? 100 : dist < 260 ? 75 : 50;
       unit.supply = clamp(unit.supply + Math.sign(targetSupply - unit.supply) * 10, 25, 100);
@@ -637,7 +897,12 @@ export class ArmyManager {
     const expFactor = 1 + (unit.experience / 100) * 0.35;
     const supplyFactor = 0.5 + 0.5 * (unit.supply / 100);
     const moraleFactor = state ? 0.75 + (state.support || 50) / 200 : 1;
-    const fortFactor = isDefending && state?.buildings?.forts ? 1 + state.buildings.forts * 0.08 : 1;
+    const fortification = isDefending && unit.owner
+      ? this.fortifications.find((fort) => fort.owner === unit.owner &&
+        unit.x >= fort.bounds.left && unit.x <= fort.bounds.right &&
+        unit.y >= fort.bounds.top && unit.y <= fort.bounds.bottom)
+      : null;
+    const fortFactor = fortification ? 1 + fortification.defenseBonus * fortification.level : 1;
     const deficitFactor = state && state.treasury <= 0 ? 0.8 : 1;
     const flankPenalty = 1 / (1 + Math.max(0, flankCount - 1) * 0.25);
     return Math.max(0.5, unit.men * baseRole * orgFactor * expFactor * supplyFactor * moraleFactor * fortFactor * deficitFactor * flankPenalty);
@@ -748,7 +1013,7 @@ export class ArmyManager {
     let changed = false;
     for (const unit of this.units) {
       if (unit.inCombat || !belligerents.has(unit.owner)) continue;
-      for (const city of this.cities.cities.values()) {
+      for (const city of this._getCitiesNear(unit.x, unit.y, 20)) {
         const cityOwner = this.getCityOwner(city);
         if (!cityOwner || cityOwner === unit.owner || !this.areAtWar(unit.owner, cityOwner)) continue;
         if (Math.hypot(city.x - unit.x, city.y - unit.y) > 20) continue;
@@ -821,7 +1086,7 @@ export class ArmyManager {
       const enemies = this.units.filter((e) => this.areAtWar(iso3, e.owner));
       const enemyCities = [];
       if (!enemies.length && this.cities?.ready) {
-        for (const city of this.cities.cities.values()) {
+        for (const city of this._getPlayerCitiesFast(iso3)) {
           const cOwner = this.getCityOwner(city);
           if (cOwner && this.areAtWar(iso3, cOwner)) enemyCities.push(city);
         }
@@ -829,6 +1094,10 @@ export class ArmyManager {
 
       for (const unit of ownUnits) {
         if (unit.order !== 'hold' || unit.inCombat || unit.organization < 45) continue;
+        if (unit.aiPathRetryHours > 0) {
+          unit.aiPathRetryHours--;
+          continue;
+        }
         const targets = enemies.length ? enemies : enemyCities;
         if (targets.length) {
           let nearest = targets[0];
@@ -843,11 +1112,14 @@ export class ArmyManager {
           const path = this._computePath(unit.x, unit.y, nearest.x, nearest.y, unit.owner);
           if (path) {
             unit.order = 'attack';
+            unit.aiPathRetryHours = 0;
             unit.target = nearest.id && enemies.length
               ? { x: nearest.x, y: nearest.y, targetUnitId: nearest.id }
               : { x: nearest.x, y: nearest.y };
             unit.waypoints = path;
             unit.entrench = 0;
+          } else {
+            unit.aiPathRetryHours = 12;
           }
         }
       }
@@ -873,8 +1145,10 @@ export class ArmyManager {
     if (this._landCache.has(key)) return this._landCache.get(key);
     const wx = (gx + 0.5) * CELL_SIZE;
     const wy = (gy + 0.5) * CELL_SIZE;
-    const isLand = Boolean(this._countryAtWorld(wx, wy));
+    const country = this._countryAtWorld(wx, wy);
+    const isLand = Boolean(country);
     this._landCache.set(key, isLand);
+    this._landCountryCache.set(key, country?.iso3 || null);
     return isLand;
   }
 
@@ -893,9 +1167,11 @@ export class ArmyManager {
     if (gx < 0 || gy < 0 || gx * CELL_SIZE >= this.map.width || gy * CELL_SIZE >= this.map.height) return false;
     if (!this._isLandCell(gx, gy)) return false;
     if (!ownerIso3) return true;
-    const wx = (gx + 0.5) * CELL_SIZE;
-    const wy = (gy + 0.5) * CELL_SIZE;
-    return this._canUnitEnterWorld(ownerIso3, wx, wy);
+    const key = `${gx},${gy}`;
+    const iso3 = this._landCountryCache.get(key);
+    const country = iso3 ? this.countries.countries.get(iso3) : null;
+    const owner = country?.owner || iso3;
+    return owner === ownerIso3 || this.warfare.vassals.get(iso3) === ownerIso3 || this.areAtWar(ownerIso3, owner);
   }
 
   _computePath(startX, startY, endX, endY, ownerIso3 = null) {
@@ -926,7 +1202,42 @@ export class ArmyManager {
     const gScore = new Map([[startKey, 0]]);
     const cameFrom = new Map();
     const closed = new Set();
-    const open = [{ gx: sx, gy: sy, key: startKey, f: Math.hypot(ex - sx, ey - sy) }];
+    const open = [];
+    const pushOpen = (node) => {
+      let index = open.length;
+      open.push(node);
+      while (index > 0) {
+        const parent = (index - 1) >> 1;
+        if (open[parent].f <= node.f) break;
+        open[index] = open[parent];
+        index = parent;
+      }
+      open[index] = node;
+    };
+    const popOpen = () => {
+      const first = open[0];
+      const last = open.pop();
+      if (open.length) {
+        let index = 0;
+        while (true) {
+          const left = index * 2 + 1;
+          const right = left + 1;
+          if (left >= open.length) break;
+          const child = right < open.length && open[right].f < open[left].f ? right : left;
+          if (open[child].f >= last.f) break;
+          open[index] = open[child];
+          index = child;
+        }
+        open[index] = last;
+      }
+      return first;
+    };
+    const entryCache = new Map();
+    const canEnterCell = (gx, gy) => {
+      const key = `${gx},${gy}`;
+      if (!entryCache.has(key)) entryCache.set(key, this._canUnitEnterCell(ownerIso3, gx, gy));
+      return entryCache.get(key);
+    };
 
     const dirs = [
       [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
@@ -934,14 +1245,12 @@ export class ArmyManager {
     ];
 
     let iterations = 0;
-    const maxIterations = 6000;
+    const maxIterations = 120000;
+    pushOpen({ gx: sx, gy: sy, key: startKey, g: 0, f: Math.hypot(ex - sx, ey - sy) });
 
     while (open.length && iterations++ < maxIterations) {
-      let bestIdx = 0;
-      for (let i = 1; i < open.length; i++) {
-        if (open[i].f < open[bestIdx].f) bestIdx = i;
-      }
-      const current = open.splice(bestIdx, 1)[0];
+      const current = popOpen();
+      if (current.g !== gScore.get(current.key) || closed.has(current.key)) continue;
       if (current.key === goalKey) {
         const raw = [];
         let curKey = goalKey;
@@ -966,16 +1275,14 @@ export class ArmyManager {
         if (closed.has(nKey)) continue;
 
         const isGoal = nx === ex && ny === ey;
-        if (!isGoal && !this._canUnitEnterCell(ownerIso3, nx, ny)) continue;
+        if (!isGoal && !canEnterCell(nx, ny)) continue;
 
         const tentativeG = curG + cost;
         if (tentativeG < (gScore.get(nKey) ?? Infinity)) {
           cameFrom.set(nKey, current.key);
           gScore.set(nKey, tentativeG);
           const f = tentativeG + Math.hypot(ex - nx, ey - ny);
-          const existing = open.find((item) => item.key === nKey);
-          if (existing) existing.f = f;
-          else open.push({ gx: nx, gy: ny, key: nKey, f });
+          pushOpen({ gx: nx, gy: ny, key: nKey, g: tentativeG, f });
         }
       }
     }
@@ -1334,6 +1641,77 @@ export class ArmyManager {
     // 0. Эффект захвата территории (сетка оккупации и линия фронта)
     this._drawOccupation(ctx, playerIso3, scale);
 
+    // 0.25. Укреплённые зоны дают бонус стоящим в них обороняющимся дивизиям.
+    for (const fort of this.fortifications) {
+      const centerX = (fort.bounds.left + fort.bounds.right) * 0.5;
+      const centerY = (fort.bounds.top + fort.bounds.bottom) * 0.5;
+      if (playerIso3 && fort.owner !== playerIso3 && !isVisibleFast(centerX, centerY)) continue;
+      const ownFort = fort.owner === playerIso3;
+      ctx.save();
+      ctx.fillStyle = ownFort ? 'rgba(245, 158, 11, 0.12)' : 'rgba(248, 113, 113, 0.1)';
+      ctx.strokeStyle = ownFort ? 'rgba(251, 191, 36, 0.95)' : 'rgba(248, 113, 113, 0.9)';
+      ctx.lineWidth = 2.2 * scale;
+      ctx.setLineDash([8 * scale, 4 * scale]);
+      const width = fort.bounds.right - fort.bounds.left;
+      const height = fort.bounds.bottom - fort.bounds.top;
+      ctx.fillRect(fort.bounds.left, fort.bounds.top, width, height);
+      ctx.strokeRect(fort.bounds.left, fort.bounds.top, width, height);
+      ctx.setLineDash([]);
+      if (zoom >= 0.18) {
+        ctx.font = `700 ${9 * scale}px "Unbounded", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = ownFort ? '#fcd34d' : '#fca5a5';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.lineWidth = 3 * scale;
+        const label = `УКРЕПЛЕНИЕ +${Math.round(fort.defenseBonus * fort.level * 100)}%`;
+        ctx.strokeText(label, centerX, centerY);
+        ctx.fillText(label, centerX, centerY);
+      }
+      ctx.restore();
+    }
+
+    // 0.5. Задания групп: оборонительный рубеж, позиции на границе и стрелки наступления.
+    const drawPlan = (plan, draft = false) => {
+      const points = plan.points || [];
+      if (!points.length) return;
+      ctx.save();
+      ctx.lineWidth = 2 * scale;
+      ctx.setLineDash(draft ? [6 * scale, 4 * scale] : []);
+      if (plan.type === 'defend' || plan.type === 'fortification') {
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+        ctx.closePath();
+        const fortArea = plan.type === 'fortification';
+        ctx.fillStyle = fortArea ? 'rgba(245, 158, 11, 0.12)' : draft ? 'rgba(59, 130, 246, 0.1)' : 'rgba(59, 130, 246, 0.08)';
+        ctx.strokeStyle = fortArea ? 'rgba(251, 191, 36, 0.95)' : 'rgba(96, 165, 250, 0.9)';
+        ctx.fill(); ctx.stroke();
+      } else if (plan.type === 'border') {
+        ctx.fillStyle = '#34d399';
+        for (const point of points) {
+          ctx.beginPath(); ctx.arc(point.x, point.y, 4 * scale, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (points.length >= 2) {
+        const start = points[0], end = points[points.length - 1];
+        ctx.beginPath(); ctx.moveTo(start.x, start.y);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.95)';
+        ctx.lineWidth = 2.8 * scale;
+        ctx.stroke();
+        const angle = Math.atan2(end.y - points[points.length - 2].y, end.x - points[points.length - 2].x);
+        const head = 13 * scale;
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(end.x, end.y);
+        ctx.lineTo(end.x - Math.cos(angle - Math.PI / 6) * head, end.y - Math.sin(angle - Math.PI / 6) * head);
+        ctx.lineTo(end.x - Math.cos(angle + Math.PI / 6) * head, end.y - Math.sin(angle + Math.PI / 6) * head);
+        ctx.closePath(); ctx.fillStyle = 'rgba(248, 113, 113, 0.95)'; ctx.fill();
+      }
+      ctx.restore();
+    };
+    for (const plan of this.groupPlans) if (!playerIso3 || plan.owner === playerIso3) drawPlan(plan);
+    if (this.commandDraft) drawPlan(this.commandDraft, true);
+
     // 1. Линии приказов
     for (const unit of this.units) {
       if (!unit.target || unit.order === 'hold') continue;
@@ -1370,7 +1748,7 @@ export class ArmyManager {
 
     // 1.5. Визуализация активных боёв (линии огня и маркер перевеса)
     if (this.activeBattles?.length) {
-      const t = (Date.now() % 600) / 600;
+      const now = Date.now();
       for (const b of this.activeBattles) {
         const mx = (b.ax + b.bx) * 0.5;
         const my = (b.ay + b.by) * 0.5;
@@ -1378,21 +1756,63 @@ export class ArmyManager {
         if (playerIso3 && !isVisibleFast(mx, my)) continue;
 
         ctx.save();
-        // Линия огня / трассеры
-        ctx.beginPath();
-        ctx.moveTo(b.ax, b.ay);
-        ctx.lineTo(b.bx, b.by);
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
-        ctx.lineWidth = 1.6 * scale;
-        ctx.setLineDash([4 * scale, 5 * scale]);
-        ctx.lineDashOffset = -t * 18 * scale;
-        ctx.stroke();
+        // Короткие светящиеся трассеры летят между позициями бойцов.
+        const dx = b.bx - b.ax;
+        const dy = b.by - b.ay;
+        const distance = Math.hypot(dx, dy);
+        const ux = distance ? dx / distance : 1;
+        const uy = distance ? dy / distance : 0;
+        const cycle = ((now - (b.startedAt || now)) % 720) / 720;
+        const tracerLength = Math.min(17, distance * 0.32);
+        const aIsPlayer = b.aOwner === playerIso3;
+        const bIsPlayer = b.bOwner === playerIso3;
+        const aTracerRgb = aIsPlayer ? '96, 165, 250' : bIsPlayer ? '248, 113, 113' : '251, 191, 36';
+        const bTracerRgb = bIsPlayer ? '96, 165, 250' : aIsPlayer ? '248, 113, 113' : '192, 132, 252';
+        for (let shot = 0; shot < 2; shot++) {
+          const progress = (cycle + shot * 0.5) % 1;
+          const start = progress * distance;
+          const end = Math.min(distance, start + tracerLength);
+          if (end <= start) continue;
+          const fromA = shot === 0;
+          const tracerRgb = fromA ? aTracerRgb : bTracerRgb;
+          const sx = fromA ? b.ax + ux * start : b.bx - ux * start;
+          const sy = fromA ? b.ay + uy * start : b.by - uy * start;
+          const ex = fromA ? b.ax + ux * end : b.bx - ux * end;
+          const ey = fromA ? b.ay + uy * end : b.by - uy * end;
+          const gradient = ctx.createLinearGradient(sx, sy, ex, ey);
+          gradient.addColorStop(0, `rgba(${tracerRgb}, 0)`);
+          gradient.addColorStop(0.58, `rgba(${tracerRgb}, 0.95)`);
+          gradient.addColorStop(1, 'rgba(255, 255, 255, 1)');
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
+          ctx.strokeStyle = gradient;
+          ctx.lineWidth = 2.8 * scale;
+          ctx.lineCap = 'round';
+          ctx.stroke();
 
+          // Короткая вспышка показывает, в какую дивизию пришёл этот выстрел.
+          const impactAt = distance ? (distance - tracerLength) / distance : 1;
+          if (progress >= impactAt && distance > 0) {
+            const alpha = clamp(1 - (progress - impactAt) / 0.12, 0, 1);
+            const tx = fromA ? b.bx : b.ax;
+            const ty = fromA ? b.by : b.ay;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = `rgba(${tracerRgb}, 1)`;
+            ctx.lineWidth = 1.8 * scale;
+            ctx.beginPath();
+            ctx.moveTo(tx - 5 * scale, ty - 5 * scale);
+            ctx.lineTo(tx + 5 * scale, ty + 5 * scale);
+            ctx.moveTo(tx + 5 * scale, ty - 5 * scale);
+            ctx.lineTo(tx - 5 * scale, ty + 5 * scale);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
         // Индикатор перевеса сил в центре боя
         const bw = 20 * scale;
         const bh = 4 * scale;
-        const aIsPlayer = b.aOwner === playerIso3;
-        const bIsPlayer = b.bOwner === playerIso3;
         const leftColor = aIsPlayer ? '#3b82f6' : bIsPlayer ? '#ef4444' : '#f59e0b';
         const rightColor = bIsPlayer ? '#3b82f6' : aIsPlayer ? '#ef4444' : '#94a3b8';
 
@@ -1521,8 +1941,11 @@ export class ArmyManager {
     return {
       nextId: this.nextId,
       units: this.units.map((u) => ({ ...u, target: u.target ? { ...u.target } : null })),
+      groupPlans: this.groupPlans,
       cityControl: [...this.cityControl.entries()],
       occupiedCells: [...this.occupiedCells.entries()],
+      fortifications: this.fortifications,
+      nextFortificationId: this.nextFortificationId,
     };
   }
 
@@ -1530,6 +1953,19 @@ export class ArmyManager {
     this.reset();
     if (!saved || typeof saved !== 'object') return;
     if (Number.isFinite(saved.nextId)) this.nextId = saved.nextId;
+    this.groupPlans = Array.isArray(saved.groupPlans) ? saved.groupPlans : [];
+    this.fortifications = Array.isArray(saved.fortifications)
+      ? saved.fortifications
+        .filter((fort) => fort && fort.owner && fort.bounds && ['left', 'top', 'right', 'bottom'].every((key) => Number.isFinite(fort.bounds[key])))
+        .map((fort) => ({
+          ...fort,
+          level: Number.isFinite(fort.level) ? Math.max(1, Math.floor(fort.level)) : 1,
+          defenseBonus: Number.isFinite(fort.defenseBonus) ? Math.max(0, fort.defenseBonus) : FORTIFICATION_DEFENSE_BONUS,
+        }))
+      : [];
+    this.nextFortificationId = Number.isFinite(saved.nextFortificationId)
+      ? saved.nextFortificationId
+      : this.fortifications.reduce((next, fort) => Math.max(next, (fort.id || 0) + 1), 1);
     if (Array.isArray(saved.cityControl)) {
       this.cityControl = new Map(saved.cityControl);
     }

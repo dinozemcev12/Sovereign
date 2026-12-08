@@ -198,6 +198,14 @@
           </div>
         </div>
 
+        <div class="army-tab-section">
+          <div class="army-panel-head"><span>Оборонительные укрепления</span></div>
+          <button class="army-btn fort-build-btn" id="build-fortifications" type="button">
+            Построить на карте · $30M
+          </button>
+          <div class="army-hint" id="fortifications-summary">Укреплённых областей: 0 · +25% к защите гарнизона</div>
+        </div>
+
         <div class="army-selection-box hidden" id="army-selection-box">
           <div class="army-selection-info" id="army-selection-info">—</div>
           <div class="army-selection-stats" id="army-selection-stats">—</div>
@@ -237,6 +245,18 @@
       </div>
     </div>
   </div>
+
+  <section class="army-group-orders hidden" id="army-group-orders" aria-label="Приказы для группы дивизий">
+    <div class="army-group-row">
+      <button class="army-btn" id="group-order-defend" type="button">Оборона: область</button>
+      <button class="army-btn" id="group-order-attack" type="button">План наступления</button>
+    </div>
+    <div class="army-group-row">
+      <select class="army-country-select" id="group-border-country" aria-label="Страна для занятия границы"></select>
+      <button class="army-btn" id="group-order-border" type="button">Занять границу</button>
+    </div>
+    <div class="army-hint" id="army-group-hint">Выберите приказ, затем задайте его на карте.</div>
+  </section>
 
   <!-- Иностранная страна -->
   <section class="foreign-country-panel hidden" id="foreign-country-panel" aria-labelledby="foreign-country-title">

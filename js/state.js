@@ -54,15 +54,6 @@ export const BUILDING_TYPES = {
     cost: 25_000_000,
     maxLevel: 10,
   },
-  forts: {
-    id: 'forts',
-    nameRu: 'Укрепления',
-    nameEn: 'Fortifications',
-    descRu: '+8% к обороне войск на своей территории',
-    descEn: '+8% defense on home territory',
-    cost: 30_000_000,
-    maxLevel: 5,
-  },
 };
 
 function clamp(value, min, max) {
@@ -195,7 +186,7 @@ function createState(iso3) {
     },
     // Активные кампании: partyId -> [{ perDay, remainingDays }]
     boosts: {},
-    buildings: { factories: 0, infrastructure: 0, forts: 0 },
+    buildings: { factories: 0, infrastructure: 0 },
     resources: {
       industry: Math.round(10 + rng() * 40),
       oil: Math.round(rng() * 35),
@@ -272,6 +263,10 @@ export function importCountryStates(states) {
       ? saved.rulingPartyId
       : freshState.rulingPartyId;
     const rulingParty = partyCatalog.find((party) => party.id === rulingPartyId);
+    const buildings = saved.buildings && typeof saved.buildings === 'object'
+      ? { factories: 0, infrastructure: 0, ...saved.buildings }
+      : { factories: 0, infrastructure: 0 };
+    delete buildings.forts;
     stateCache.set(iso3, {
       ...saved,
       partyCatalog,
@@ -283,9 +278,7 @@ export function importCountryStates(states) {
       },
       laws: saved.laws && typeof saved.laws === 'object' ? saved.laws : { ...DEFAULT_STARTING_LAWS },
       boosts: saved.boosts && typeof saved.boosts === 'object' ? saved.boosts : {},
-      buildings: saved.buildings && typeof saved.buildings === 'object'
-        ? { factories: 0, infrastructure: 0, forts: 0, ...saved.buildings }
-        : { factories: 0, infrastructure: 0, forts: 0 },
+      buildings,
       resources: saved.resources && typeof saved.resources === 'object'
         ? saved.resources
         : freshState.resources,
@@ -426,7 +419,7 @@ export function getPartyIncomeModifier(iso3) {
 
 export function getBuildings(iso3) {
   const state = getCountryState(iso3);
-  if (!state.buildings) state.buildings = { factories: 0, infrastructure: 0, forts: 0 };
+  if (!state.buildings) state.buildings = { factories: 0, infrastructure: 0 };
   return state.buildings;
 }
 

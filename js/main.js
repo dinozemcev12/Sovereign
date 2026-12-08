@@ -8,7 +8,7 @@
 import { Game } from './game.js';
 import { Timeline } from './timeline.js';
 import { Warfare } from './warfare.js';
-import { ArmyManager, UNIT_TYPES } from './army.js';
+import { ArmyManager, UNIT_TYPES, FORTIFICATION_COST } from './army.js';
 import { DiplomacyManager } from './diplomacy.js';
 import {
   ECONOMY_LAWS,
@@ -70,8 +70,12 @@ const diplomacy = new DiplomacyManager();
 let activeMapMode = 'political';
 let armyBoxSelect = null;
 let armyBoxActive = false;
+let armyCommandMode = null;
+let armyCommandActive = false;
 let suppressArmyClick = false;
 let lastPointerShift = false;
+let gameSaveTimer = null;
+let lastSimulationUiRefresh = 0;
 
 const game = new Game(canvas, {
   map: {
@@ -85,7 +89,7 @@ const game = new Game(canvas, {
   countriesData: 'data/countries_2000_proper.geojson',
   citiesData: 'data/cities_expanded.geojson',
   language: localStorage.getItem('sovereign_lang') || 'ru',
-  disableMapDrag: () => peaceSelectionMode || armyBoxActive,
+  disableMapDrag: () => peaceSelectionMode || armyBoxActive || armyCommandMode !== null,
   territorialClaims: () => warfare.territorialClaims,
   onTerritoriesDraw: (ctx) => game.countries.drawTerritorialClaims(ctx, warfare.territorialClaims),
   onOverlayDraw: (ctx) => {
@@ -1910,6 +1914,21 @@ function saveGame() {
   }
 }
 
+function scheduleGameSave() {
+  if (gameSaveTimer !== null) return;
+  gameSaveTimer = setTimeout(() => {
+    gameSaveTimer = null;
+    saveGame();
+  }, 1000);
+}
+
+window.addEventListener('pagehide', () => {
+  if (gameSaveTimer === null) return;
+  clearTimeout(gameSaveTimer);
+  gameSaveTimer = null;
+  saveGame();
+});
+
 function loadGame() {
   let raw;
   try {
@@ -2093,7 +2112,6 @@ function handleTimeChange(date) {
     army.advanceHour();
   }
   openPendingPeaceConference();
-  updateArmyPanel();
 
   // Дневной цикл: доход в казну + изменение популярности партий
   let daysPassed = 0;
@@ -2106,7 +2124,12 @@ function handleTimeChange(date) {
   }
   lastGameDay = dayIndex;
   lastGameHour = hourIndex;
-  saveGame();
+  scheduleGameSave();
+
+  const uiNow = performance.now();
+  if (daysPassed === 0 && uiNow - lastSimulationUiRefresh < 250) return;
+  lastSimulationUiRefresh = uiNow;
+  updateArmyPanel();
 
   if (!selectedCountry) return;
 
@@ -2211,11 +2234,43 @@ function updateArmyPanel() {
   if (artBtn) {
     artBtn.disabled = state.manpower < UNIT_TYPES.artillery.manpowerCost || state.treasury < UNIT_TYPES.artillery.treasuryCost;
   }
+  const fortBtn = document.getElementById('build-fortifications');
+  if (fortBtn) fortBtn.disabled = state.treasury < FORTIFICATION_COST;
+  const fortSummary = document.getElementById('fortifications-summary');
+  if (fortSummary) {
+    const count = army.fortifications.filter((fort) => fort.owner === playerCountryIso3).length;
+    fortSummary.textContent = `Укреплённых областей: ${count} · +25% к защите стоящих в них войск`;
+  }
 
   const selBox = document.getElementById('army-selection-box');
   const selInfo = document.getElementById('army-selection-info');
   const selStats = document.getElementById('army-selection-stats');
   const selected = army.getSelectedUnits(playerCountryIso3);
+  document.getElementById('order-hold')?.classList.toggle('hidden', selected.length > 1);
+  const groupOrders = document.getElementById('army-group-orders');
+  if (groupOrders) groupOrders.classList.toggle('hidden', selected.length < 2);
+  const borderSelect = document.getElementById('group-border-country');
+  if (borderSelect) {
+    const current = borderSelect.value;
+    const adjacent = [...game.countries.countries.values()]
+      .filter((country) => country.owner !== playerCountryIso3 && warfare.areAdjacent(playerCountryIso3, country.iso3))
+      .sort((a, b) => (a.nameRu || a.name).localeCompare(b.nameRu || b.name, 'ru'));
+    const signature = adjacent.map((country) => country.iso3).join('|');
+    if (borderSelect.dataset.signature !== signature) {
+      borderSelect.replaceChildren();
+      for (const country of adjacent) {
+        const option = document.createElement('option');
+        option.value = country.iso3;
+        option.textContent = country.nameRu || country.name || country.iso3;
+        borderSelect.appendChild(option);
+      }
+      borderSelect.dataset.signature = signature;
+      if (adjacent.some((country) => country.iso3 === current)) borderSelect.value = current;
+    }
+    borderSelect.disabled = adjacent.length === 0 || selected.length < 2;
+  }
+  const borderButton = document.getElementById('group-order-border');
+  if (borderButton) borderButton.disabled = selected.length < 2 || !borderSelect?.options.length;
 
   if (selBox) {
     if (!selected.length) {
@@ -2274,6 +2329,49 @@ function updateArmyPanel() {
   }
 }
 
+function setArmyCommandMode(mode) {
+  armyCommandMode = armyCommandMode === mode ? null : mode;
+  armyCommandActive = false;
+  army.commandDraft = null;
+  canvas.classList.toggle('army-command-active', Boolean(armyCommandMode));
+  document.getElementById('group-order-defend')?.classList.toggle('active', armyCommandMode === 'defend');
+  document.getElementById('group-order-attack')?.classList.toggle('active', armyCommandMode === 'attack');
+  document.getElementById('build-fortifications')?.classList.toggle('active', armyCommandMode === 'fortify');
+  const hint = document.getElementById('army-group-hint');
+  if (hint) hint.textContent = armyCommandMode === 'defend'
+    ? 'Перетащите мышь по карте, чтобы задать область обороны.'
+    : armyCommandMode === 'attack'
+      ? 'Проведите линию на карте до цели наступления.'
+      : 'Выберите приказ, затем задайте его на карте.';
+  const armyHint = document.getElementById('army-hint');
+  if (armyHint) armyHint.textContent = armyCommandMode === 'fortify'
+    ? 'Перетащите мышь по своей территории, чтобы построить укреплённую область.'
+    : 'ЛКМ — выбрать (Shift+ЛКМ — рамка) • ПКМ по карте/врагу — приказ';
+}
+
+function notifyFortificationResult(result) {
+  if (result.ok) {
+    showNotification('Укреплённая область построена: +25% к защите войск внутри.');
+    updateTopPanel(selectedCountry);
+    updateArmyPanel();
+    return;
+  }
+  const message = result.reason === 'no-treasury' ? 'Не хватает средств: укрепление стоит $30M.'
+    : result.reason === 'not-own-territory' ? 'Укрепления можно строить только на своей территории.'
+      : result.reason === 'area-too-small' ? 'Область слишком маленькая. Выделите участок побольше.'
+        : result.reason === 'overlap' ? 'Эта область уже укреплена. Выберите другой участок.'
+          : 'Не удалось построить укрепление.';
+  showNotification(message, true);
+}
+
+function notifyGroupOrder(result, emptyMessage) {
+  if (!result?.ok) {
+    showNotification(result?.reason === 'no-border' ? 'Не удалось найти доступный участок границы с этой страной.' : emptyMessage, 'warning');
+  } else if (result.blocked) {
+    showNotification(`Приказ получили ${result.ordered} из ${result.ordered + result.blocked} дивизий. Остальным путь недоступен.`, 'warning');
+  }
+}
+
 function handleRecruit(type) {
   if (!playerCountryIso3 || !army) return;
   const result = army.recruitUnit(playerCountryIso3, type);
@@ -2293,6 +2391,24 @@ function handleRecruit(type) {
 document.getElementById('recruit-infantry')?.addEventListener('click', () => handleRecruit('infantry'));
 document.getElementById('recruit-mechanized')?.addEventListener('click', () => handleRecruit('mechanized'));
 document.getElementById('recruit-artillery')?.addEventListener('click', () => handleRecruit('artillery'));
+
+document.getElementById('group-order-defend')?.addEventListener('click', () => setArmyCommandMode('defend'));
+document.getElementById('group-order-attack')?.addEventListener('click', () => setArmyCommandMode('attack'));
+document.getElementById('build-fortifications')?.addEventListener('click', () => {
+  setArmyCommandMode('fortify');
+  if (armyCommandMode === 'fortify') showNotification('Перетащите мышь по своей территории, чтобы выбрать область укрепления.');
+});
+document.getElementById('group-order-border')?.addEventListener('click', () => {
+  if (!playerCountryIso3) return;
+  const targetIso3 = document.getElementById('group-border-country')?.value;
+  if (!targetIso3) {
+    showNotification('Рядом нет доступной страны для занятия границы.', 'warning');
+    return;
+  }
+  const result = army.orderGroupBorder(targetIso3, playerCountryIso3);
+  notifyGroupOrder(result, 'Не удалось занять границу. Проверьте путь для дивизий.');
+  updateArmyPanel();
+});
 
 document.getElementById('order-hold')?.addEventListener('click', () => {
   if (!playerCountryIso3) return;
@@ -2316,6 +2432,16 @@ document.getElementById('order-disband')?.addEventListener('click', () => {
 // Выделение рамкой (Shift + ЛКМ)
 canvas.addEventListener('pointerdown', (e) => {
   lastPointerShift = e.shiftKey;
+  if (e.button === 0 && armyCommandMode && playerCountryIso3 && !peaceSelectionMode && !isCountrySelectionMode) {
+    const pt = peaceWorldPoint(e);
+    armyCommandActive = true;
+    army.commandDraft = armyCommandMode === 'defend' || armyCommandMode === 'fortify'
+      ? { type: armyCommandMode === 'fortify' ? 'fortification' : 'defend', points: [{ x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }] }
+      : { type: 'attack', points: [{ x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }] };
+    canvas.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+    return;
+  }
   if (e.button === 0 && e.shiftKey && playerCountryIso3 && !peaceSelectionMode && !isCountrySelectionMode) {
     const pt = peaceWorldPoint(e);
     armyBoxActive = true;
@@ -2324,6 +2450,18 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (armyCommandActive && army.commandDraft) {
+    const pt = peaceWorldPoint(e);
+    if (armyCommandMode === 'defend' || armyCommandMode === 'fortify') {
+      const points = army.commandDraft.points;
+      points[1] = { x: pt.x, y: points[0].y };
+      points[2] = { x: pt.x, y: pt.y };
+      points[3] = { x: points[0].x, y: pt.y };
+    } else {
+      army.commandDraft.points[1] = pt;
+    }
+    return;
+  }
   if (!armyBoxActive || !armyBoxSelect) return;
   const pt = peaceWorldPoint(e);
   armyBoxSelect.x2 = pt.x;
@@ -2331,6 +2469,37 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('pointerup', () => {
+  if (armyCommandActive && army.commandDraft) {
+    const draft = army.commandDraft;
+    const distance = Math.hypot(draft.points[2]?.x - draft.points[0].x || draft.points[1].x - draft.points[0].x,
+      draft.points[2]?.y - draft.points[0].y || draft.points[1].y - draft.points[0].y);
+    armyCommandActive = false;
+    army.commandDraft = null;
+    if (distance * game.map.zoom >= 8) {
+      if (armyCommandMode === 'fortify') {
+        const result = army.constructFortification({ x1: draft.points[0].x, y1: draft.points[0].y, x2: draft.points[2].x, y2: draft.points[2].y }, playerCountryIso3);
+        notifyFortificationResult(result);
+      } else {
+        const result = armyCommandMode === 'defend'
+          ? army.orderGroupDefend({ x1: draft.points[0].x, y1: draft.points[0].y, x2: draft.points[2].x, y2: draft.points[2].y }, playerCountryIso3)
+          : army.orderGroupAttack(draft.points[0], draft.points[1], playerCountryIso3);
+        notifyGroupOrder(result, 'Не удалось выдать приказ. Проверьте, что рядом есть доступная суша.');
+        updateArmyPanel();
+      }
+      armyCommandMode = null;
+      canvas.classList.remove('army-command-active');
+      document.getElementById('group-order-defend')?.classList.remove('active');
+      document.getElementById('group-order-attack')?.classList.remove('active');
+      document.getElementById('build-fortifications')?.classList.remove('active');
+      const hint = document.getElementById('army-group-hint');
+      if (hint) hint.textContent = 'Выберите приказ, затем задайте его на карте.';
+      const armyHint = document.getElementById('army-hint');
+      if (armyHint) armyHint.textContent = 'ЛКМ — выбрать (Shift+ЛКМ — рамка) • ПКМ по карте/врагу — приказ';
+    }
+    suppressArmyClick = true;
+    setTimeout(() => { suppressArmyClick = false; }, 0);
+    return;
+  }
   if (!armyBoxActive || !armyBoxSelect) return;
   const moved = Math.hypot(armyBoxSelect.x2 - armyBoxSelect.x1, armyBoxSelect.y2 - armyBoxSelect.y1);
   if (moved > 8 / Math.max(game.map.zoom, 0.05)) {
