@@ -85,6 +85,38 @@
   gap: 8px;
 }
 
+.economy-placement-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+  padding: 8px 10px;
+  border: 1px solid rgba(110, 195, 255, 0.35);
+  border-radius: 8px;
+  background: rgba(68, 138, 255, 0.16);
+  color: rgba(235, 242, 255, 0.72);
+  font-size: 11px;
+}
+
+.economy-placement-cancel {
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+
+#game.economy-placement-active {
+  cursor: crosshair;
+}
+
+.economy-demolish-btn {
+  border-color: rgba(255, 170, 110, 0.45);
+  background: rgba(210, 105, 55, 0.2);
+}
+
 .economy-building-card {
   display: flex;
   align-items: center;

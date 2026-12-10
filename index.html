@@ -240,6 +240,10 @@
         </div>
         <div class="economy-section">
           <h4 class="economy-subtitle">Строительство</h4>
+          <div class="economy-placement-hint hidden" id="economy-placement-hint">
+            Нажми на город на карте, чтобы построить объект
+            <button class="economy-placement-cancel" id="economy-placement-cancel" type="button">Отмена</button>
+          </div>
           <div class="economy-buildings-list" id="economy-buildings-list"></div>
         </div>
       </div>
@@ -251,8 +255,7 @@
       <button class="army-btn" id="group-order-defend" type="button">Оборона: область</button>
       <button class="army-btn" id="group-order-attack" type="button">План наступления</button>
     </div>
-    <div class="army-group-row">
-      <select class="army-country-select" id="group-border-country" aria-label="Страна для занятия границы"></select>
+    <div class="army-group-row army-border-order-row">
       <button class="army-btn" id="group-order-border" type="button">Занять границу</button>
     </div>
     <div class="army-hint" id="army-group-hint">Выберите приказ, затем задайте его на карте.</div>

@@ -402,7 +402,7 @@ export class ArmyManager {
 
   orderGroupDefend(rect, playerIso3) {
     const selected = this.getSelectedUnits(playerIso3);
-    if (selected.length < 2) return { ok: false, reason: 'select-more' };
+    if (!selected.length) return { ok: false, reason: 'select-more' };
     const left = Math.min(rect.x1, rect.x2);
     const right = Math.max(rect.x1, rect.x2);
     const top = Math.min(rect.y1, rect.y2);
@@ -433,7 +433,7 @@ export class ArmyManager {
 
   orderGroupAttack(start, destination, playerIso3) {
     const selected = this.getSelectedUnits(playerIso3);
-    if (selected.length < 2) return { ok: false, reason: 'select-more' };
+    if (!selected.length) return { ok: false, reason: 'select-more' };
     const targetCountry = this._countryAtWorld(destination.x, destination.y);
     const order = targetCountry && this.areAtWar(playerIso3, targetCountry.owner) ? 'attack' : 'move';
     const result = this.issueOrderToSelected(order, { ...destination, groupTarget: true }, playerIso3);
@@ -445,80 +445,100 @@ export class ArmyManager {
   orderGroupBorder(targetIso3, playerIso3) {
     const selected = this.getSelectedUnits(playerIso3);
     const target = this.countries.countries.get(targetIso3);
-    if (selected.length < 2 || !target?.geometry) return { ok: false, reason: 'invalid-target' };
+    if (!selected.length || !target?.geometry || (target.owner || target.iso3) === playerIso3) {
+      return { ok: false, reason: 'invalid-target' };
+    }
     const geometry = target.geometry;
     const polygons = geometry.type === 'Polygon' ? [geometry.coordinates]
       : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
     const candidates = [];
-    const friendlyCountries = [...this.countries.countries.values()].filter((country) => country.owner === playerIso3);
+    const sampleSpacing = 24;
+    const sideOffsets = [10, 16, 22, 28, 36, 44];
+
+    // Take positions only where the target's border actually meets friendly land.
+    // Stand off from the shared edge so a unit does not stop on an ambiguous map pixel.
     for (const polygon of polygons) {
       const ring = this.countries._projectCoords(polygon[0] || []);
-      let nextSample = 55;
+      let distanceToNextSample = sampleSpacing / 2;
       for (let i = 1; i < ring.length; i++) {
         const a = ring[i - 1], b = ring[i];
         const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        while (length > 0 && nextSample <= length) {
-          const t = nextSample / length;
+        while (length > 0 && distanceToNextSample <= length) {
+          const t = distanceToNextSample / length;
           const x = a[0] + (b[0] - a[0]) * t;
           const y = a[1] + (b[1] - a[1]) * t;
+          const nx = -(b[1] - a[1]) / length;
+          const ny = (b[0] - a[0]) / length;
           let homePoint = null;
-          for (let angleStep = 0; angleStep < 8; angleStep++) {
-            const angle = angleStep * Math.PI / 4;
-            const px = x + Math.cos(angle) * 7;
-            const py = y + Math.sin(angle) * 7;
-            const country = friendlyCountries.find((item) => this.countries._pointInCountry(item, px, py));
-            if (country?.owner === playerIso3) {
-              homePoint = { x: px, y: py, nx: Math.cos(angle), ny: Math.sin(angle) };
-              break;
+          for (const offset of sideOffsets) {
+            for (const sign of [-1, 1]) {
+              const ownX = x + nx * offset * sign;
+              const ownY = y + ny * offset * sign;
+              const otherX = x - nx * offset * sign;
+              const otherY = y - ny * offset * sign;
+              const ownCountry = this._countryAtWorld(ownX, ownY);
+              const otherCountry = this._countryAtWorld(otherX, otherY);
+              if (ownCountry?.owner !== playerIso3) continue;
+              if (otherCountry?.iso3 !== targetIso3 && otherCountry?.owner !== target.owner) continue;
+
+              // Prefer a deeper point on our side while staying inside thin border regions.
+              let standOff = offset;
+              for (const deeperOffset of [28, 24, 20, 16, 12]) {
+                const px = x + nx * deeperOffset * sign;
+                const py = y + ny * deeperOffset * sign;
+                if (this._countryAtWorld(px, py)?.owner === playerIso3 && this._canUnitEnterWorld(playerIso3, px, py)) {
+                  standOff = deeperOffset;
+                  break;
+                }
+              }
+              const px = x + nx * standOff * sign;
+              const py = y + ny * standOff * sign;
+              if (this._canUnitEnterWorld(playerIso3, px, py)) {
+                homePoint = { x: px, y: py };
+                break;
+              }
             }
+            if (homePoint) break;
           }
-          if (homePoint) candidates.push(homePoint);
-          nextSample += 110;
+          if (homePoint && (!candidates.length || Math.hypot(candidates.at(-1).x - homePoint.x, candidates.at(-1).y - homePoint.y) >= sampleSpacing * 0.7)) {
+            candidates.push(homePoint);
+          }
+          distanceToNextSample += sampleSpacing;
         }
-        nextSample -= length;
+        distanceToNextSample -= length;
       }
     }
     if (!candidates.length) return { ok: false, reason: 'no-border' };
 
     let ordered = 0;
-    const useCounts = Array(candidates.length).fill(0);
     const assignedPoints = [];
-    for (const unit of selected) {
-      let point = null;
+    const slotCount = selected.length;
+    const slots = Array.from({ length: slotCount }, (_, index) =>
+      candidates[Math.floor((index + 0.5) * candidates.length / slotCount)]);
+    const unassigned = new Set(selected);
+
+    // Evenly spread the slots along the shared border, then match the nearest
+    // available brigade to each slot to reduce unnecessary crossovers.
+    for (const point of slots) {
+      const rankedUnits = [...unassigned].sort((a, b) =>
+        Math.hypot(a.x - point.x, a.y - point.y) - Math.hypot(b.x - point.x, b.y - point.y));
+      let unit = null;
       let path = null;
-      // Точек на короткой границе может быть меньше, чем дивизий.
-      // Выбираем свободные участки в первую очередь, но разрешаем занимать одну позицию нескольким частям.
-      const ranked = candidates.map((candidate, index) => ({
-        candidate,
-        index,
-        score: Math.hypot(unit.x - candidate.x, unit.y - candidate.y) + useCounts[index] * 45,
-      })).sort((a, b) => a.score - b.score);
-      for (const { candidate, index } of ranked) {
-        const slot = useCounts[index];
-        const rank = Math.ceil(slot / 2);
-        const side = slot % 2 ? 1 : -1;
-        let destination = { x: candidate.x, y: candidate.y };
-        if (slot > 0) {
-          const tangentX = -candidate.ny;
-          const tangentY = candidate.nx;
-          const spreadX = candidate.x + candidate.nx * rank * 16 + tangentX * side * 8;
-          const spreadY = candidate.y + candidate.ny * rank * 16 + tangentY * side * 8;
-          if (this._canUnitEnterWorld(playerIso3, spreadX, spreadY)) destination = { x: spreadX, y: spreadY };
-        }
-        const candidatePath = this._computePath(unit.x, unit.y, destination.x, destination.y, unit.owner);
+      for (const candidateUnit of rankedUnits) {
+        const candidatePath = this._computePath(candidateUnit.x, candidateUnit.y, point.x, point.y, candidateUnit.owner);
         if (candidatePath) {
-          point = destination;
+          unit = candidateUnit;
           path = candidatePath;
-          useCounts[index]++;
           break;
         }
       }
-      if (!path) continue;
+      if (!unit || !path) continue;
       unit.order = 'move';
-      unit.target = point;
+      unit.target = { ...point, borderOrder: true };
       unit.waypoints = path;
       unit.entrench = 0;
       assignedPoints.push(point);
+      unassigned.delete(unit);
       ordered++;
     }
     if (ordered) this._setGroupPlan({ type: 'border', owner: playerIso3, targetIso3, unitIds: selected.map((u) => u.id), points: assignedPoints });
@@ -722,6 +742,17 @@ export class ArmyManager {
       } else if (this._canUnitEnterWorld(unit.owner, unit.x, nextY)) {
         unit.y = nextY;
       } else {
+        // Border positions sit close to narrow terrain edges. Rebuild the route
+        // from the unit's current location instead of cancelling its order on
+        // a single blocked movement step.
+        if (unit.target?.borderOrder) {
+          if (unit.targetRepathCooldown <= 0) {
+            const path = this._computePath(unit.x, unit.y, unit.target.x, unit.target.y, unit.owner);
+            unit.targetRepathCooldown = 0.75;
+            if (path) unit.waypoints = path;
+          }
+          continue;
+        }
         unit.order = 'hold';
         unit.target = null;
         unit.waypoints = null;
@@ -1276,6 +1307,10 @@ export class ArmyManager {
 
         const isGoal = nx === ex && ny === ey;
         if (!isGoal && !canEnterCell(nx, ny)) continue;
+        // Do not cut diagonally between two blocked cells; the movement
+        // simulator checks the actual land point and would stop at that corner.
+        if (dx !== 0 && dy !== 0 &&
+            (!canEnterCell(current.gx + dx, current.gy) || !canEnterCell(current.gx, current.gy + dy))) continue;
 
         const tentativeG = curG + cost;
         if (tentativeG < (gScore.get(nKey) ?? Infinity)) {

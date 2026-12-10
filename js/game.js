@@ -74,6 +74,11 @@ export class Game {
     const rect = this.canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    const city = this.cities?.getCityAt(x, y) || null;
+    if (typeof this.options.onMapClick === 'function' && this.options.onMapClick(city, x, y, e) === true) {
+      e.preventDefault();
+      return;
+    }
     const country = this.countries.getCountryAt(x, y);
     if (country) {
       this.countries.selectedCountry = country.iso3;

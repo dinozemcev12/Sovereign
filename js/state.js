@@ -29,6 +29,8 @@ let economyHooks = {
   getArmyUpkeep: null,
   getDiplomacyIncomeMod: null,
   getCityEconomyBonus: null,
+  getCityOwner: null,
+  getCityIds: null,
 };
 
 export function setEconomyHooks(hooks = {}) {
@@ -40,18 +42,30 @@ export const BUILDING_TYPES = {
     id: 'factories',
     nameRu: 'Заводы',
     nameEn: 'Factories',
-    descRu: '+$45K/д к базовому доходу, +5 к промышленности',
-    descEn: '+$45K/day base income, +5 industry',
-    cost: 35_000_000,
+    descRu: '+$200K/д к доходу, +5 к промышленности',
+    descEn: '+$200K/day income, +5 industry',
+    cost: 15_000_000,
     maxLevel: 10,
+  },
+  farms: {
+    id: 'farms', nameRu: 'Агрокомплексы', nameEn: 'Farms',
+    descRu: '+$120K/д к доходу', descEn: '+$120K/day income', cost: 9_000_000, maxLevel: 10,
+  },
+  mines: {
+    id: 'mines', nameRu: 'Шахты', nameEn: 'Mines',
+    descRu: '+$160K/д и +3 к промышленности', descEn: '+$160K/day and +3 industry', cost: 12_000_000, maxLevel: 10,
+  },
+  powerPlants: {
+    id: 'powerPlants', nameRu: 'Электростанции', nameEn: 'Power plants',
+    descRu: '+$100K/д к доходу и +2% к доходу экономики', descEn: '+$100K/day and +2% economy income', cost: 14_000_000, maxLevel: 10,
   },
   infrastructure: {
     id: 'infrastructure',
     nameRu: 'Инфраструктура',
     nameEn: 'Infrastructure',
-    descRu: '+5% к доходу экономики за уровень',
-    descEn: '+5% economy income per level',
-    cost: 25_000_000,
+    descRu: '+8% к доходу экономики за уровень',
+    descEn: '+8% economy income per level',
+    cost: 18_000_000,
     maxLevel: 10,
   },
 };
@@ -150,7 +164,7 @@ function createState(iso3) {
   const baseStability = 45 + Math.floor(rng() * 45); // 45..89
   const baseSupport = 30 + Math.floor(rng() * 50);   // 30..79
   const baseManpower = 40 + Math.floor(rng() * 80);  // 40..119
-  const baseIncome = Math.round((100 + rng() * 400) * 1_000); // 100..500 тыс.
+  const baseIncome = Math.round((400 + rng() * 1_600) * 1_000); // 400 тыс. .. 2 млн.
   const treasury = Math.round((10 + rng() * 90) * 1_000_000); // 10..100 млн
   const politicalPoints = Math.round(50 + rng() * 50); // 50..100
 
@@ -186,7 +200,7 @@ function createState(iso3) {
     },
     // Активные кампании: partyId -> [{ perDay, remainingDays }]
     boosts: {},
-    buildings: { factories: 0, infrastructure: 0 },
+    buildings: [],
     resources: {
       industry: Math.round(10 + rng() * 40),
       oil: Math.round(rng() * 35),
@@ -263,10 +277,12 @@ export function importCountryStates(states) {
       ? saved.rulingPartyId
       : freshState.rulingPartyId;
     const rulingParty = partyCatalog.find((party) => party.id === rulingPartyId);
-    const buildings = saved.buildings && typeof saved.buildings === 'object'
-      ? { factories: 0, infrastructure: 0, ...saved.buildings }
-      : { factories: 0, infrastructure: 0 };
-    delete buildings.forts;
+    const buildings = Array.isArray(saved.buildings)
+      ? saved.buildings.filter((b) => b && BUILDING_TYPES[b.type] && typeof b.id === 'string')
+      : Object.entries(saved.buildings && typeof saved.buildings === 'object' ? saved.buildings : {})
+        .flatMap(([type, count]) => BUILDING_TYPES[type]
+          ? Array.from({ length: Math.max(0, Math.min(10, Number(count) || 0)) }, (_, i) => ({ id: `legacy-${type}-${i}`, type, cityId: null }))
+          : []);
     stateCache.set(iso3, {
       ...saved,
       partyCatalog,
@@ -419,7 +435,10 @@ export function getPartyIncomeModifier(iso3) {
 
 export function getBuildings(iso3) {
   const state = getCountryState(iso3);
-  if (!state.buildings) state.buildings = { factories: 0, infrastructure: 0 };
+  if (!Array.isArray(state.buildings)) state.buildings = [];
+  const legacy = state.buildings.filter((b) => !b.cityId && b.id.startsWith('legacy-'));
+  const cityIds = economyHooks.getCityIds?.(iso3) || [];
+  if (cityIds.length) legacy.forEach((building, index) => { building.cityId = cityIds[index % cityIds.length]; });
   return state.buildings;
 }
 
@@ -427,43 +446,71 @@ export function getCountryResources(iso3) {
   const state = getCountryState(iso3);
   const buildings = getBuildings(iso3);
   const base = state.resources || { industry: 20, oil: 10, steel: 15 };
+  const active = buildings.filter((b) => !b.cityId || economyHooks.getCityOwner?.(b.cityId) === iso3);
   return {
-    industry: base.industry + (buildings.factories || 0) * 5,
+    industry: base.industry + active.filter((b) => b.type === 'factories').length * 5 + active.filter((b) => b.type === 'mines').length * 3,
     oil: base.oil,
     steel: base.steel,
   };
 }
 
-export function constructBuilding(iso3, buildingId) {
+let nextBuildingId = 1;
+
+export function constructBuilding(iso3, buildingId, cityId) {
   const cfg = BUILDING_TYPES[buildingId];
   if (!cfg) return { ok: false, reason: 'unknown' };
   const state = getCountryState(iso3);
   const buildings = getBuildings(iso3);
-  const level = buildings[buildingId] || 0;
+  if (!cityId || economyHooks.getCityOwner?.(cityId) !== iso3) return { ok: false, reason: 'not-owned' };
+  const level = buildings.filter((b) => b.type === buildingId && (!b.cityId || economyHooks.getCityOwner?.(b.cityId) === iso3)).length;
   if (level >= cfg.maxLevel) return { ok: false, reason: 'max-level' };
   if (state.treasury < cfg.cost) return { ok: false, reason: 'no-treasury' };
   state.treasury -= cfg.cost;
-  buildings[buildingId] = level + 1;
-  return { ok: true, level: buildings[buildingId], cost: cfg.cost };
+  let id;
+  do { id = `building-${nextBuildingId++}`; } while (buildings.some((building) => building.id === id));
+  const building = { id, type: buildingId, cityId };
+  buildings.push(building);
+  return { ok: true, level: level + 1, cost: cfg.cost, building };
+}
+
+export function demolishBuilding(iso3, buildingId) {
+  const state = getCountryState(iso3);
+  const buildings = getBuildings(iso3);
+  const index = buildings.findIndex((b) => b.id === buildingId);
+  if (index < 0) return { ok: false, reason: 'unknown' };
+  const building = buildings[index];
+  if (building.cityId && economyHooks.getCityOwner?.(building.cityId) !== iso3) return { ok: false, reason: 'not-owned' };
+  const refund = Math.floor((BUILDING_TYPES[building.type]?.cost || 0) * 0.5);
+  buildings.splice(index, 1);
+  state.treasury += refund;
+  return { ok: true, refund };
 }
 
 export function getIncomeBreakdown(iso3) {
   const state = getCountryState(iso3);
   const buildings = getBuildings(iso3);
-  const factoryBonus = (buildings.factories || 0) * 45_000;
+  const activeBuildings = buildings.filter((b) => !b.cityId || economyHooks.getCityOwner?.(b.cityId) === iso3);
+  const count = (type) => activeBuildings.filter((b) => b.type === type).length;
+  const factoryBonus = count('factories') * 200_000;
+  const farmBonus = count('farms') * 120_000;
+  const mineBonus = count('mines') * 160_000;
+  const powerBonus = count('powerPlants') * 100_000;
   const cityBonus = economyHooks.getCityEconomyBonus?.(iso3) || 0;
   const lawModifier = getLawIncomeModifier(iso3);
   const partyModifier = getPartyIncomeModifier(iso3);
-  const infraModifier = (buildings.infrastructure || 0) * 5;
+  const infraModifier = (count('infrastructure') * 8) + (count('powerPlants') * 2);
   const tradeModifier = economyHooks.getDiplomacyIncomeMod?.(iso3) || 0;
   const modifier = lawModifier + partyModifier + infraModifier + tradeModifier;
-  const grossDaily = Math.max(0, Math.round((state.baseIncome + factoryBonus + cityBonus) * (1 + modifier / 100)));
+  const grossDaily = Math.max(0, Math.round((state.baseIncome + factoryBonus + farmBonus + mineBonus + powerBonus + cityBonus) * (1 + modifier / 100)));
   const armyUpkeep = economyHooks.getArmyUpkeep?.(iso3) || 0;
   const daily = grossDaily - armyUpkeep;
 
   return {
     base: state.baseIncome,
     factoryBonus,
+    farmBonus,
+    mineBonus,
+    powerBonus,
     cityBonus,
     lawModifier,
     partyModifier,

@@ -23,6 +23,7 @@ import {
   getBuildings,
   getCountryResources,
   constructBuilding,
+  demolishBuilding,
   getCountryState,
   getCountryStateSeed,
   getPartyRows,
@@ -76,6 +77,7 @@ let suppressArmyClick = false;
 let lastPointerShift = false;
 let gameSaveTimer = null;
 let lastSimulationUiRefresh = 0;
+let pendingBuildingType = null;
 
 const game = new Game(canvas, {
   map: {
@@ -104,6 +106,34 @@ const game = new Game(canvas, {
     loader.style.display = 'none';
     showMainMenu();
   },
+  onMapClick: (city) => {
+    if (!pendingBuildingType) return false;
+    if (!city) {
+      showNotification(i18n.lang === 'en' ? 'Click directly on a city to place the building.' : 'Нажми прямо на город, чтобы разместить постройку.', true);
+      return true;
+    }
+    const ownerIso3 = getEconomyCityOwner(city.id);
+    if (ownerIso3 !== playerCountryIso3) {
+      showNotification(i18n.lang === 'en' ? 'You can only build in a city you control.' : 'Строить можно только в городе под вашим контролем.', true);
+      return true;
+    }
+    const result = constructBuilding(playerCountryIso3, pendingBuildingType, city.id);
+    if (!result.ok) {
+      const messages = i18n.lang === 'en'
+        ? { 'no-treasury': 'Not enough money.', 'max-level': 'You have reached the limit for this building.' }
+        : { 'no-treasury': 'Недостаточно денег.', 'max-level': 'Достигнут лимит этого типа построек.' };
+      showNotification(messages[result.reason] || (i18n.lang === 'en' ? 'Could not place the building.' : 'Не удалось разместить постройку.'), true);
+      return true;
+    }
+    const buildingName = i18n.lang === 'en' ? BUILDING_TYPES[pendingBuildingType].nameEn : BUILDING_TYPES[pendingBuildingType].nameRu;
+    const cityName = i18n.lang === 'en' ? city.name : (city.nameRu || city.name);
+    pendingBuildingType = null;
+    scheduleGameSave();
+    updateTopPanel(selectedCountry);
+    if (isMenuOpen() && currentMenuTab === 'economy') renderEconomyTab();
+    showNotification(i18n.lang === 'en' ? `${buildingName} placed in ${cityName}.` : `${buildingName} построен в городе ${cityName}.`);
+    return true;
+  },
   onCountrySelect: (country, territoryOwnerIso3) => {
     if (activePeaceConference) {
       if (country) togglePeaceTerritory(country.iso3);
@@ -117,6 +147,16 @@ const game = new Game(canvas, {
       } else {
         hideCountryCard();
       }
+      return;
+    }
+
+    // Приказ «Занять границу»: после нажатия кнопки ждём выбор страны на карте.
+    if (armyCommandMode === 'border' && playerCountryIso3) {
+      if (!country) return;
+      const result = army.orderGroupBorder(country.iso3, playerCountryIso3);
+      notifyGroupOrder(result, 'Не удалось занять границу. Выберите страну с общей границей и доступным путём.');
+      setArmyCommandMode(null);
+      updateArmyPanel();
       return;
     }
 
@@ -750,6 +790,9 @@ function updateTreasuryPanel(country) {
   dailyIncomeEl.title =
     `Базовый доход: +${formatMoney(income.base)}\n` +
     (income.factoryBonus ? `Заводы: +${formatMoney(income.factoryBonus)}\n` : '') +
+    (income.farmBonus ? `Агрокомплексы: +${formatMoney(income.farmBonus)}\n` : '') +
+    (income.mineBonus ? `Шахты: +${formatMoney(income.mineBonus)}\n` : '') +
+    (income.powerBonus ? `Электростанции: +${formatMoney(income.powerBonus)}\n` : '') +
     (income.cityBonus ? `Города: +${formatMoney(income.cityBonus)}\n` : '') +
     `Законы: ${formatPercentModifier(income.lawModifier)}\n` +
     `Правящая партия: ${formatPercentModifier(income.partyModifier)}\n` +
@@ -2248,29 +2291,9 @@ function updateArmyPanel() {
   const selected = army.getSelectedUnits(playerCountryIso3);
   document.getElementById('order-hold')?.classList.toggle('hidden', selected.length > 1);
   const groupOrders = document.getElementById('army-group-orders');
-  if (groupOrders) groupOrders.classList.toggle('hidden', selected.length < 2);
-  const borderSelect = document.getElementById('group-border-country');
-  if (borderSelect) {
-    const current = borderSelect.value;
-    const adjacent = [...game.countries.countries.values()]
-      .filter((country) => country.owner !== playerCountryIso3 && warfare.areAdjacent(playerCountryIso3, country.iso3))
-      .sort((a, b) => (a.nameRu || a.name).localeCompare(b.nameRu || b.name, 'ru'));
-    const signature = adjacent.map((country) => country.iso3).join('|');
-    if (borderSelect.dataset.signature !== signature) {
-      borderSelect.replaceChildren();
-      for (const country of adjacent) {
-        const option = document.createElement('option');
-        option.value = country.iso3;
-        option.textContent = country.nameRu || country.name || country.iso3;
-        borderSelect.appendChild(option);
-      }
-      borderSelect.dataset.signature = signature;
-      if (adjacent.some((country) => country.iso3 === current)) borderSelect.value = current;
-    }
-    borderSelect.disabled = adjacent.length === 0 || selected.length < 2;
-  }
+  if (groupOrders) groupOrders.classList.toggle('hidden', selected.length === 0);
   const borderButton = document.getElementById('group-order-border');
-  if (borderButton) borderButton.disabled = selected.length < 2 || !borderSelect?.options.length;
+  if (borderButton) borderButton.disabled = selected.length === 0;
 
   if (selBox) {
     if (!selected.length) {
@@ -2336,12 +2359,15 @@ function setArmyCommandMode(mode) {
   canvas.classList.toggle('army-command-active', Boolean(armyCommandMode));
   document.getElementById('group-order-defend')?.classList.toggle('active', armyCommandMode === 'defend');
   document.getElementById('group-order-attack')?.classList.toggle('active', armyCommandMode === 'attack');
+  document.getElementById('group-order-border')?.classList.toggle('active', armyCommandMode === 'border');
   document.getElementById('build-fortifications')?.classList.toggle('active', armyCommandMode === 'fortify');
   const hint = document.getElementById('army-group-hint');
   if (hint) hint.textContent = armyCommandMode === 'defend'
     ? 'Перетащите мышь по карте, чтобы задать область обороны.'
     : armyCommandMode === 'attack'
       ? 'Проведите линию на карте до цели наступления.'
+      : armyCommandMode === 'border'
+        ? 'Нажмите на страну, границу с которой нужно занять.'
       : 'Выберите приказ, затем задайте его на карте.';
   const armyHint = document.getElementById('army-hint');
   if (armyHint) armyHint.textContent = armyCommandMode === 'fortify'
@@ -2399,15 +2425,11 @@ document.getElementById('build-fortifications')?.addEventListener('click', () =>
   if (armyCommandMode === 'fortify') showNotification('Перетащите мышь по своей территории, чтобы выбрать область укрепления.');
 });
 document.getElementById('group-order-border')?.addEventListener('click', () => {
-  if (!playerCountryIso3) return;
-  const targetIso3 = document.getElementById('group-border-country')?.value;
-  if (!targetIso3) {
-    showNotification('Рядом нет доступной страны для занятия границы.', 'warning');
+  if (!playerCountryIso3 || army.getSelectedUnits(playerCountryIso3).length === 0) {
+    showNotification('Сначала выберите хотя бы одну свою бригаду.', 'warning');
     return;
   }
-  const result = army.orderGroupBorder(targetIso3, playerCountryIso3);
-  notifyGroupOrder(result, 'Не удалось занять границу. Проверьте путь для дивизий.');
-  updateArmyPanel();
+  setArmyCommandMode('border');
 });
 
 document.getElementById('order-hold')?.addEventListener('click', () => {
@@ -2432,7 +2454,7 @@ document.getElementById('order-disband')?.addEventListener('click', () => {
 // Выделение рамкой (Shift + ЛКМ)
 canvas.addEventListener('pointerdown', (e) => {
   lastPointerShift = e.shiftKey;
-  if (e.button === 0 && armyCommandMode && playerCountryIso3 && !peaceSelectionMode && !isCountrySelectionMode) {
+  if (e.button === 0 && armyCommandMode && armyCommandMode !== 'border' && playerCountryIso3 && !peaceSelectionMode && !isCountrySelectionMode) {
     const pt = peaceWorldPoint(e);
     armyCommandActive = true;
     army.commandDraft = armyCommandMode === 'defend' || armyCommandMode === 'fortify'
@@ -2442,7 +2464,7 @@ canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     return;
   }
-  if (e.button === 0 && e.shiftKey && playerCountryIso3 && !peaceSelectionMode && !isCountrySelectionMode) {
+  if (e.button === 0 && e.shiftKey && !armyCommandMode && playerCountryIso3 && !peaceSelectionMode && !isCountrySelectionMode) {
     const pt = peaceWorldPoint(e);
     armyBoxActive = true;
     armyBoxSelect = { x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
@@ -2666,10 +2688,22 @@ document.addEventListener('keydown', (event) => {
 
 // ---------- Экономика, ресурсы и строительство ----------
 
+function getEconomyCityOwner(cityId) {
+  const city = game.cities?.cities.get(cityId);
+  if (!city) return null;
+  for (let i = warfare.territorialClaims.length - 1; i >= 0; i--) {
+    const claim = warfare.territorialClaims[i];
+    if (claim.countryIso3 === city.country && claim.owner !== city.country && game.countries._pointInClaim(claim, city.x, city.y)) return claim.owner;
+  }
+  return army?.getCityOwner(city) || null;
+}
+
 setEconomyHooks({
   getArmyUpkeep: (iso3) => army?.getUpkeepPerDay(iso3) || 0,
   getDiplomacyIncomeMod: (iso3) => diplomacy.getIncomeModifier(iso3),
   getCityEconomyBonus: (iso3) => Math.round(getCountryPopulation(iso3) * 0.015),
+  getCityOwner: getEconomyCityOwner,
+  getCityIds: (iso3) => army?.getCountryCities(iso3).map((city) => city.id) || [],
 });
 
 // ---------- Дипломатия и лента событий ----------
@@ -2822,6 +2856,7 @@ function renderEconomyTab() {
   const state = getCountryState(iso3);
   const res = getCountryResources(iso3);
   const buildings = getBuildings(iso3);
+  const ownedCities = army?.getCountryCities(iso3) || [];
   const en = i18n.lang === 'en';
 
   const indEl = document.getElementById('res-industry');
@@ -2835,8 +2870,17 @@ function renderEconomyTab() {
   if (!list) return;
   list.innerHTML = '';
 
+  const placementHint = document.getElementById('economy-placement-hint');
+  if (placementHint) placementHint.classList.toggle('hidden', !pendingBuildingType);
+  if (placementHint) placementHint.firstChild.textContent = en
+    ? 'Click a city on the map to place this building '
+    : 'Нажми на город на карте, чтобы разместить постройку ';
+  canvas.classList.toggle('economy-placement-active', Boolean(pendingBuildingType));
+  const cancelPlacement = document.getElementById('economy-placement-cancel');
+  if (cancelPlacement) cancelPlacement.textContent = en ? 'Cancel' : 'Отмена';
+
   for (const cfg of Object.values(BUILDING_TYPES)) {
-    const level = buildings[cfg.id] || 0;
+    const level = buildings.filter((building) => building.type === cfg.id && (!building.cityId || getEconomyCityOwner(building.cityId) === iso3)).length;
     const isMax = level >= cfg.maxLevel;
     const canAfford = state.treasury >= cfg.cost;
 
@@ -2847,18 +2891,47 @@ function renderEconomyTab() {
         <div class="economy-building-title">${en ? cfg.nameEn : cfg.nameRu} (${level}/${cfg.maxLevel})</div>
         <div class="economy-building-desc">${en ? cfg.descEn : cfg.descRu}</div>
       </div>
-      <button class="economy-build-btn" type="button" ${isMax || !canAfford ? 'disabled' : ''}>
-        ${isMax ? (en ? 'Max' : 'Макс.') : formatMoney(cfg.cost)}
+      <button class="economy-build-btn" type="button" ${isMax || !canAfford || !ownedCities.length ? 'disabled' : ''}>
+        ${isMax ? (en ? 'Max' : 'Макс.') : pendingBuildingType === cfg.id ? (en ? 'Selected · click city' : 'Выбрано · кликни город') : `${en ? 'Place on map' : 'На карту'} · ${formatMoney(cfg.cost)}`}
       </button>
     `;
     const btn = card.querySelector('.economy-build-btn');
     btn?.addEventListener('click', () => {
-      const result = constructBuilding(iso3, cfg.id);
+      pendingBuildingType = pendingBuildingType === cfg.id ? null : cfg.id;
+      renderEconomyTab();
+      if (pendingBuildingType) showNotification(en ? `Click a city you control to place ${cfg.nameEn}.` : `Нажми на город под твоим контролем для постройки: ${cfg.nameRu}.`);
+    });
+    list.appendChild(card);
+  }
+
+  if (buildings.length) {
+    const heading = document.createElement('h4');
+    heading.className = 'economy-subtitle';
+    heading.textContent = en ? 'Built projects' : 'Построенные объекты';
+    list.appendChild(heading);
+  }
+  for (const building of buildings) {
+    const cfg = BUILDING_TYPES[building.type];
+    if (!cfg) continue;
+    const city = game.cities?.cities.get(building.cityId);
+    const cityName = city ? (en ? city.name : (city.nameRu || city.name)) : (en ? 'Legacy location' : 'Старое размещение');
+    const active = !building.cityId || getEconomyCityOwner(building.cityId) === iso3;
+    const row = document.createElement('div');
+    row.className = 'economy-building-card';
+    row.innerHTML = `<div class="economy-building-info"><div class="economy-building-title">${en ? cfg.nameEn : cfg.nameRu} · ${cityName}</div><div class="economy-building-desc">${active ? (en ? 'Operating' : 'Работает') : (en ? 'Captured — no income' : 'Захвачено — не приносит доход')}</div></div><button class="economy-build-btn economy-demolish-btn" type="button" ${building.cityId && !active ? 'disabled' : ''}>${en ? 'Demolish +$' + formatMoney(Math.floor(cfg.cost * 0.5)).slice(1) : 'Снести +' + formatMoney(Math.floor(cfg.cost * 0.5))}</button>`;
+    row.querySelector('button')?.addEventListener('click', () => {
+      const result = demolishBuilding(iso3, building.id);
       if (result.ok) {
+        scheduleGameSave();
         updateTopPanel(selectedCountry);
         renderEconomyTab();
       }
     });
-    list.appendChild(card);
+    list.appendChild(row);
   }
 }
+
+document.getElementById('economy-placement-cancel')?.addEventListener('click', () => {
+  pendingBuildingType = null;
+  renderEconomyTab();
+});
