@@ -1428,6 +1428,29 @@ export class ArmyManager {
     if (removed) this._occDirty = true;
   }
 
+  clearPeaceOrders(aggressor, defeated, territories = []) {
+    const belligerents = new Set([aggressor, defeated].filter(Boolean));
+    const peaceTerritories = new Set([...territories, defeated].filter(Boolean));
+    const clearedUnitIds = new Set();
+    for (const unit of this.units) {
+      if (!belligerents.has(unit.owner) || !unit.target) continue;
+      const targetUnit = unit.target.targetUnitId ? this._findUnit(unit.target.targetUnitId) : null;
+      const targetCountry = this._countryAtWorld(unit.target.x, unit.target.y);
+      const targetsPeace = targetUnit
+        ? belligerents.has(targetUnit.owner) && targetUnit.owner !== unit.owner
+        : peaceTerritories.has(targetCountry?.iso3) || peaceTerritories.has(targetCountry?.owner);
+      if (!targetsPeace) continue;
+      unit.order = 'hold';
+      unit.target = null;
+      unit.waypoints = null;
+      clearedUnitIds.add(unit.id);
+    }
+    if (clearedUnitIds.size) {
+      this.groupPlans = this.groupPlans.filter((plan) => !plan.unitIds?.some((id) => clearedUnitIds.has(id)));
+    }
+    return clearedUnitIds.size;
+  }
+
   _rebuildOccupationPaths() {
     this._occPathCache.clear();
     this._occDirty = false;
@@ -1616,6 +1639,7 @@ export class ArmyManager {
         punchCircle((gx + 0.5) * OCC_CELL, (gy + 0.5) * OCC_CELL, 45);
       }
     }
+
     fctx.restore();
 
     ctx.save();

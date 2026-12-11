@@ -62,6 +62,13 @@ export class CountryLayer {
 
     // Кэш путей для каждого зума
     this.pathCache = new Map(); // zoomLevel -> Map<iso3, Path2D>
+    this._borderSegmentsCache = new Map();
+    this._politicalBorderPathCache = new Map();
+    this._simplifiedGeometryCache = new Map();
+    this._detailGeometries = new Map();
+    this._geometryOverrides = new Set();
+    this._detailGeometryLoading = null;
+    this._detailGeometryFailed = false;
 
     this._loadData(options.dataUrl || 'data/countries_2000_proper.geojson');
   }
@@ -213,57 +220,6 @@ export class CountryLayer {
         }
       };
       this._addCountry(gazaStrip);
-    }
-
-    // Serbia (as Federal Republic of Yugoslavia / Serbia and Montenegro ~2000)
-    // Includes Kosovo (which declared independence only in 2008)
-    if (!this.countries.has('SRB')) {
-      const serbia = {
-        type: 'Feature',
-        properties: { ISO_A3: 'SRB', NAME: 'Serbia', ADMIN: 'Serbia', owner: 'SRB' },
-        geometry: {
-          type: 'Polygon',
-          coordinates: [[
-            [20.874313, 45.416375], [21.483526, 45.18117], [21.562023, 44.768947],
-            [22.145088, 44.478422], [22.459022, 44.702517], [22.705726, 44.578003],
-            [22.474008, 44.409228], [22.65715, 44.234923], [22.410446, 44.008063],
-            [22.500157, 43.642814], [22.986019, 43.211161], [22.604801, 42.898519],
-            [22.436595, 42.580321], [22.545012, 42.461362], [22.380526, 42.32026],
-            [21.91708, 42.30364], [21.576636, 42.245224], [21.54332, 42.32025],
-            [21.66292, 42.43922], [21.77505, 42.6827], [21.63302, 42.67717],
-            [21.43866, 42.86255], [21.27421, 42.90959], [21.143395, 43.068685],
-            [20.95651, 43.13094], [20.81448, 43.27205], [20.63508, 43.21671],
-            [20.49679, 42.88469], [20.25758, 42.81275], [20.3398, 42.89852],
-            [19.95857, 43.10604], [19.63, 43.21378], [19.48389, 43.35229],
-            [19.21852, 43.52384], [19.454, 43.5681], [19.59976, 44.03847],
-            [19.11761, 44.42307], [19.36803, 44.863], [19.00548, 44.86023],
-            [19.390476, 45.236516], [19.072769, 45.521511], [18.82982, 45.90888],
-            [19.596045, 46.17173], [20.220192, 46.127469], [20.762175, 45.734573],
-            [20.874313, 45.416375]
-          ]]
-        }
-      };
-      this._addCountry(serbia);
-    }
-
-    // Montenegro (part of FRY / Serbia and Montenegro in 2000)
-    if (!this.countries.has('MNE')) {
-      const montenegro = {
-        type: 'Feature',
-        properties: { ISO_A3: 'MNE', NAME: 'Montenegro', ADMIN: 'Montenegro', owner: 'MNE' },
-        geometry: {
-          type: 'Polygon',
-          coordinates: [[
-            [19.801613, 42.500093], [19.738051, 42.688247], [19.30449, 42.19574],
-            [19.37177, 41.87755], [19.16246, 41.95502], [18.88214, 42.28151],
-            [18.45, 42.48], [18.56, 42.65], [18.70648, 43.20011],
-            [19.03165, 43.43253], [19.21852, 43.52384], [19.48389, 43.35229],
-            [19.63, 43.21378], [19.95857, 43.10604], [20.3398, 42.89852],
-            [20.25758, 42.81275], [20.0707, 42.58863], [19.801613, 42.500093]
-          ]]
-        }
-      };
-      this._addCountry(montenegro);
     }
 
     // South Sudan - boundaries from Natural Earth
@@ -524,28 +480,55 @@ export class CountryLayer {
 
   // === Кэширование путей ===
   _getZoomLevel() {
-    const z = this.map.zoom;
-    if (z >= 1) return '1.0';
-    if (z >= 0.5) return '0.5';
-    if (z >= 0.25) return '0.25';
-    if (z >= 0.125) return '0.125';
-    return '0.0625';
+    const zoom = this.map.zoom;
+    if (zoom < 0.16) return 'overview-coarse';
+    if (zoom < 0.22) return 'overview-medium-coarse';
+    if (zoom < 0.3) return 'overview-medium';
+    if (zoom < 0.42) return 'overview-medium-fine';
+    if (zoom < 0.65) return 'overview-fine';
+    return this._detailGeometries.size ? 'detail' : 'base';
   }
 
   _invalidatePathCache() {
     this.pathCache.clear();
+    this._simplifiedGeometryCache.clear();
     this._areaCache.clear();
     if (this._bboxCache) this._bboxCache.clear();
-    this._borderSegmentsCache = null;
+    this._borderSegmentsCache.clear();
+    this._politicalBorderPathCache.clear();
     this._politicalBorderSignature = null;
   }
 
-  _getBorderSegments() {
-    if (this._borderSegmentsCache) return this._borderSegmentsCache;
+  _ensureDetailGeometries() {
+    if (this._detailGeometryLoading || this._detailGeometryFailed || this._detailGeometries.size) return;
+    if (typeof DecompressionStream !== 'function') return;
+    this._detailGeometryLoading = (async () => {
+      const response = await fetch('data/countries_2000_detail.geojson.gz');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+      const data = await new Response(stream).json();
+      for (const feature of data.features || []) {
+        const owner = feature.properties?.owner;
+        if (owner && feature.geometry && this.boundaries.has(owner)) this._detailGeometries.set(owner, feature.geometry);
+      }
+      this._invalidatePathCache();
+    })().catch((error) => {
+      this._detailGeometryFailed = true;
+      console.warn('Не удалось загрузить подробные границы:', error);
+    }).finally(() => {
+      this._detailGeometryLoading = null;
+    });
+  }
+
+  _getBorderSegments(level = this._getZoomLevel()) {
+    if (this._borderSegmentsCache.has(level)) return this._borderSegmentsCache.get(level);
     const segments = new Map();
     const pointKey = ([lon, lat]) => `${Math.round(lon * 1000)},${Math.round(lat * 1000)}`;
     for (const [iso3, feature] of this.boundaries) {
-      const geometry = feature.geometry;
+      const sourceGeometry = this._geometryOverrides.has(iso3)
+        ? feature.geometry
+        : (level === 'detail' ? this._detailGeometries.get(iso3) : null) || feature.geometry;
+      const geometry = this._getGeometryForLevel(iso3, sourceGeometry, level);
       const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
         : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
       for (const polygon of polygons) for (let ringIndex = 0; ringIndex < polygon.length; ringIndex++) {
@@ -559,8 +542,9 @@ export class CountryLayer {
           signedArea += a[0] * b[1] - b[0] * a[1];
         }
         const interiorSide = (signedArea >= 0 ? 1 : -1) * (ringIndex === 0 ? 1 : -1);
-        for (let i = 1; i < ring.length; i++) {
+        for (let i = 1; i < projectedRing.length; i++) {
           const rawA = ring[i - 1], rawB = ring[i];
+          if (!rawA || !rawB) continue;
           const keyA = pointKey(rawA), keyB = pointKey(rawB);
           if (keyA === keyB) continue;
           const forward = keyA < keyB;
@@ -579,8 +563,95 @@ export class CountryLayer {
         }
       }
     }
-    this._borderSegmentsCache = [...segments.values()];
-    return this._borderSegmentsCache;
+    const result = [...segments.values()];
+    this._borderSegmentsCache.set(level, result);
+    return result;
+  }
+
+  _getGeometryForLevel(iso3, geometry, level) {
+    const tolerance = {
+      'overview-coarse': 0.35,
+      'overview-medium-coarse': 0.24,
+      'overview-medium': 0.16,
+      'overview-medium-fine': 0.1,
+      'overview-fine': 0.06,
+    }[level];
+    if (!tolerance || !geometry) return geometry;
+
+    const cacheKey = `${iso3}:${level}`;
+    const cached = this._simplifiedGeometryCache.get(cacheKey);
+    if (cached?.source === geometry) return cached.geometry;
+    const simplifyRing = (ring) => this._simplifyRing(ring, tolerance);
+    let simplified;
+    if (geometry.type === 'Polygon') {
+      simplified = { type: 'Polygon', coordinates: geometry.coordinates.map(simplifyRing) };
+    } else if (geometry.type === 'MultiPolygon') {
+      simplified = { type: 'MultiPolygon', coordinates: geometry.coordinates.map((polygon) => polygon.map(simplifyRing)) };
+    } else {
+      return geometry;
+    }
+    this._simplifiedGeometryCache.set(cacheKey, { source: geometry, geometry: simplified });
+    return simplified;
+  }
+
+  _simplifyRing(points, tolerance) {
+    if (!Array.isArray(points) || points.length <= 4) return points;
+    const closed = points[0][0] === points.at(-1)[0] && points[0][1] === points.at(-1)[1];
+    const ring = closed ? points.slice(0, -1) : points;
+    if (ring.length <= 3) return points;
+
+    const farthestFrom = (index) => {
+      const origin = ring[index];
+      let farthest = index, maxDistance = -1;
+      for (let i = 0; i < ring.length; i++) {
+        const dx = ring[i][0] - origin[0], dy = ring[i][1] - origin[1];
+        const distance = dx * dx + dy * dy;
+        if (distance > maxDistance) { farthest = i; maxDistance = distance; }
+      }
+      return farthest;
+    };
+    const simplifyOpen = (sequence) => {
+      if (sequence.length <= 2) return sequence;
+      const keep = new Uint8Array(sequence.length);
+      keep[0] = keep[sequence.length - 1] = 1;
+      const stack = [[0, sequence.length - 1]];
+      const toleranceSquared = tolerance * tolerance;
+      while (stack.length) {
+        const [start, end] = stack.pop();
+        const a = sequence[start], b = sequence[end];
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const lengthSquared = dx * dx + dy * dy;
+        let farthest = -1, maxDistance = toleranceSquared;
+        for (let i = start + 1; i < end; i++) {
+          const point = sequence[i];
+          const t = lengthSquared ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / lengthSquared)) : 0;
+          const px = a[0] + t * dx, py = a[1] + t * dy;
+          const distance = (point[0] - px) ** 2 + (point[1] - py) ** 2;
+          if (distance > maxDistance) { farthest = i; maxDistance = distance; }
+        }
+        if (farthest >= 0) {
+          keep[farthest] = 1;
+          stack.push([start, farthest], [farthest, end]);
+        }
+      }
+      return sequence.filter((_, index) => keep[index]);
+    };
+    const first = farthestFrom(0);
+    const second = farthestFrom(first);
+    const arc = (start, end) => {
+      const sequence = [];
+      for (let index = start; ; index = (index + 1) % ring.length) {
+        sequence.push(ring[index]);
+        if (index === end) break;
+      }
+      return sequence;
+    };
+    const a = simplifyOpen(arc(first, second));
+    const b = simplifyOpen(arc(second, first));
+    let result = a.slice(0, -1).concat(b.slice(0, -1));
+    if (result.length < 3) result = ring;
+    if (closed) result = result.concat([result[0]]);
+    return result;
   }
 
   _claimOwnerAtWorld(iso3, x, y, claimsByCountry) {
@@ -630,10 +701,37 @@ export class CountryLayer {
       if (!claimsByCountry.has(claim.countryIso3)) claimsByCountry.set(claim.countryIso3, []);
       claimsByCountry.get(claim.countryIso3).push(claim);
     }
-    const signature = `${[...this.countries.values()].map((country) => `${country.iso3}=${country.owner}`).join(',')}|${claims.map((claim) => `${claim.id}:${claim.owner}:${claim.polygon?.length || 0}`).join(';')}`;
-    if (signature !== this._politicalBorderSignature) {
+    const signature = `${this._getZoomLevel()}|${[...this.countries.values()].map((country) => `${country.iso3}=${country.owner}`).join(',')}|${claims.map((claim) => `${claim.id}:${claim.owner}:${claim.polygon?.length || 0}`).join(';')}`;
+    const halfW = ctx.canvas.width / (2 * zoom);
+    const halfH = ctx.canvas.height / (2 * zoom);
+    const view = {
+      left: map.camera.x - halfW,
+      right: map.camera.x + halfW,
+      top: map.camera.y - halfH,
+      bottom: map.camera.y + halfH,
+    };
+    // Build boundary paths only for nearby world cells. The extra cell on
+    // each side keeps the cached path valid while the camera moves within a cell.
+    const cullCell = 2048;
+    const cellLeft = Math.floor(view.left / cullCell) - 1;
+    const cellRight = Math.floor(view.right / cullCell) + 1;
+    const cellTop = Math.floor(view.top / cullCell) - 1;
+    const cellBottom = Math.floor(view.bottom / cullCell) + 1;
+    const cullBounds = {
+      left: cellLeft * cullCell,
+      right: (cellRight + 1) * cullCell,
+      top: cellTop * cullCell,
+      bottom: (cellBottom + 1) * cullCell,
+    };
+    const cacheKey = `${signature}|${cellLeft},${cellTop},${cellRight},${cellBottom}`;
+    let borderPath = this._politicalBorderPathCache.get(cacheKey);
+    if (!borderPath) {
       const path = new Path2D();
       for (const segment of this._getBorderSegments()) {
+        if (Math.max(segment.a[0], segment.b[0]) < cullBounds.left
+          || Math.min(segment.a[0], segment.b[0]) > cullBounds.right
+          || Math.max(segment.a[1], segment.b[1]) < cullBounds.top
+          || Math.min(segment.a[1], segment.b[1]) > cullBounds.bottom) continue;
         const owners = [...segment.owners.entries()];
         const dx = segment.b[0] - segment.a[0], dy = segment.b[1] - segment.a[1];
         const length = Math.hypot(dx, dy);
@@ -666,9 +764,14 @@ export class CountryLayer {
           path.lineTo(segment.a[0] + dx * end, segment.a[1] + dy * end);
         }
       }
-      this._politicalBorderPath = path;
-      this._politicalBorderSignature = signature;
+      borderPath = path;
+      this._politicalBorderPathCache.set(cacheKey, borderPath);
+      if (this._politicalBorderPathCache.size > 6) {
+        this._politicalBorderPathCache.delete(this._politicalBorderPathCache.keys().next().value);
+      }
     }
+    this._politicalBorderPath = borderPath;
+    this._politicalBorderSignature = cacheKey;
     ctx.save();
     ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
     ctx.scale(zoom, zoom);
@@ -696,7 +799,10 @@ export class CountryLayer {
     if (!feature) return null;
 
     path = new Path2D();
-    const geom = feature.geometry;
+    const sourceGeometry = this._geometryOverrides.has(iso3)
+      ? feature.geometry
+      : (level === 'detail' ? this._detailGeometries.get(iso3) : null) || feature.geometry;
+    const geom = this._getGeometryForLevel(iso3, sourceGeometry, level);
     if (geom.type === 'Polygon') {
       this._addPolygonToPath(path, geom.coordinates);
     } else if (geom.type === 'MultiPolygon') {
@@ -871,6 +977,7 @@ export class CountryLayer {
   setGeometry(iso3, newGeometry) {
     const country = this.countries.get(iso3);
     if (country) {
+      this._geometryOverrides.add(iso3);
       country.geometry = newGeometry;
       // Обновляем границу в кэше
       const feature = this.boundaries.get(iso3);
@@ -1024,6 +1131,7 @@ export class CountryLayer {
     const country = this.countries.get(iso3);
     const feature = this.boundaries.get(iso3);
     if (!country || !feature) return;
+    this._geometryOverrides.add(iso3);
     feature.geometry = newGeometry;
     country.geometry = newGeometry;
     country.centroid = this._computeCentroid(newGeometry);
@@ -1099,11 +1207,13 @@ export class CountryLayer {
   }
 
   resetGeometries() {
+    this._geometryOverrides.clear();
     for (const [iso3, raw] of this.originalGeometries) {
       try {
         this._setCountryGeometry(iso3, JSON.parse(raw));
       } catch {}
     }
+    this._geometryOverrides.clear();
     this._invalidatePathCache();
   }
 
@@ -1137,18 +1247,34 @@ export class CountryLayer {
     ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
     ctx.scale(map.zoom, map.zoom);
     ctx.translate(-map.camera.x, -map.camera.y);
+    const halfW = ctx.canvas.width / (2 * map.zoom);
+    const halfH = ctx.canvas.height / (2 * map.zoom);
+    const view = {
+      left: map.camera.x - halfW,
+      right: map.camera.x + halfW,
+      top: map.camera.y - halfH,
+      bottom: map.camera.y + halfH,
+    };
     if (!this.claimPathCache) this.claimPathCache = new Map();
     for (const claim of claims) {
       if (!claim.polygon || claim.polygon.length < 3) continue;
       let cached = this.claimPathCache.get(claim.id);
-      if (!cached) {
+      if (!cached || cached.polygon !== claim.polygon) {
         const fillPath = new Path2D();
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         fillPath.moveTo(claim.polygon[0].x, claim.polygon[0].y);
-        for (let i = 1; i < claim.polygon.length; i++) fillPath.lineTo(claim.polygon[i].x, claim.polygon[i].y);
+        for (let i = 0; i < claim.polygon.length; i++) {
+          const point = claim.polygon[i];
+          minX = Math.min(minX, point.x); minY = Math.min(minY, point.y);
+          maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y);
+          if (i > 0) fillPath.lineTo(point.x, point.y);
+        }
         fillPath.closePath();
-        cached = fillPath;
-        this.claimPathCache.set(claim.id, fillPath);
+        cached = { path: fillPath, polygon: claim.polygon, minX, minY, maxX, maxY };
+        this.claimPathCache.set(claim.id, cached);
       }
+      if (cached.maxX < view.left || cached.minX > view.right
+        || cached.maxY < view.top || cached.minY > view.bottom) continue;
       const country = this.countries.get(claim.countryIso3);
       if (!country) continue;
       const countryPath = this._getOrCreatePath(claim.countryIso3);
@@ -1158,7 +1284,7 @@ export class CountryLayer {
       // Clear the former owner's tint inside the claim, then apply the same
       // opacity used for the new owner's country fill.
       ctx.save();
-      ctx.clip(cached);
+      ctx.clip(cached.path);
       if (this.mapMode !== 'physical') {
         // draw() expects screen coordinates and installs its own world transform.
         // Reset the existing world transform first; the clip stays fixed on canvas.
@@ -1166,14 +1292,14 @@ export class CountryLayer {
         this.map.draw(ctx);
         ctx.restore();
         ctx.fillStyle = this._hexToRgba(this._getFillColorForOwner(claim.owner), this._computeFillOpacity(map.zoom));
-        ctx.fill(cached);
+        ctx.fill(cached.path);
       } else {
         ctx.restore();
       }
       // Граница переданного участка становится частью новой границы владельца.
       ctx.strokeStyle = this.style.borderColor;
       ctx.lineWidth = this.style.borderWidth / map.zoom;
-      ctx.stroke(cached);
+      ctx.stroke(cached.path);
       ctx.restore();
     }
     ctx.restore();
@@ -1186,6 +1312,15 @@ export class CountryLayer {
 
     const map = this.map;
     const zoom = map.zoom;
+    if (zoom >= 0.65) this._ensureDetailGeometries();
+    const halfW = ctx.canvas.width / (2 * zoom);
+    const halfH = ctx.canvas.height / (2 * zoom);
+    const view = {
+      minX: map.camera.x - halfW,
+      maxX: map.camera.x + halfW,
+      minY: map.camera.y - halfH,
+      maxY: map.camera.y + halfH,
+    };
 
     ctx.save();
     ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
@@ -1194,6 +1329,8 @@ export class CountryLayer {
 
     // Рисуем все страны
     for (const [iso3, country] of this.countries) {
+      const bounds = this._getCountryBBox(iso3, country);
+      if (bounds && (bounds.maxX < view.minX || bounds.minX > view.maxX || bounds.maxY < view.minY || bounds.minY > view.maxY)) continue;
       this._drawCountry(ctx, country, zoom);
     }
 
@@ -1208,6 +1345,12 @@ export class CountryLayer {
     ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
     ctx.scale(map.zoom, map.zoom);
     ctx.translate(-map.camera.x, -map.camera.y);
+    const halfW = ctx.canvas.width / (2 * map.zoom);
+    const halfH = ctx.canvas.height / (2 * map.zoom);
+    const view = { left: map.camera.x - halfW, right: map.camera.x + halfW, top: map.camera.y - halfH, bottom: map.camera.y + halfH };
+    ctx.beginPath();
+    ctx.rect(view.left, view.top, view.right - view.left, view.bottom - view.top);
+    ctx.clip();
     this._drawLabels(ctx, map.zoom);
     ctx.restore();
   }
@@ -1299,9 +1442,10 @@ export class CountryLayer {
       // Цвет страны (политический или из активного режима карты)
       const countryColor = this._getFillColorForOwner(country.owner || country.iso3);
       // Заливка зависит от зума: 70% при малом, плавно до 20% при приближении
-      const fillColor = this._hexToRgba(countryColor, this._computeFillOpacity(zoom));
-      ctx.fillStyle = fillColor;
+      ctx.fillStyle = countryColor;
+      ctx.globalAlpha = this._computeFillOpacity(zoom);
       ctx.fill(path);
+      ctx.globalAlpha = 1;
     }
 
     if (isHovered || isSelected) {
@@ -1391,6 +1535,10 @@ export class CountryLayer {
     for (const [iso3, label] of this.labels) {
       const country = this.countries.get(iso3);
       if (!country) continue;
+      const halfW = ctx.canvas.width / (2 * zoom);
+      const halfH = ctx.canvas.height / (2 * zoom);
+      const camera = this.map.camera;
+      if (label.x < camera.x - halfW || label.x > camera.x + halfW || label.y < camera.y - halfH || label.y > camera.y + halfH) continue;
 
       const path = this._getOrCreatePath(iso3);
       if (!path) continue;
@@ -1564,10 +1712,8 @@ export class CountryLayer {
       { iso3: 'CYN', name: 'Northern Cyprus', coords: [[32.73, 35.14], [32.80, 35.15], [32.95, 35.39], [33.67, 35.37], [34.58, 35.67], [33.90, 35.25], [33.97, 35.06], [33.87, 35.09], [33.68, 35.02], [33.53, 35.04], [33.48, 35.00], [33.46, 35.10], [33.38, 35.16], [33.19, 35.17], [32.92, 35.09], [32.73, 35.14]] },
       // Palestine / Gaza Strip (narrow slanted strip, controlled by West Bank)
       { iso3: 'GAZA', name: 'Palestine', owner: 'PSE', coords: [[34.255, 31.235], [34.286, 31.227], [34.320, 31.270], [34.390, 31.350], [34.460, 31.430], [34.525, 31.510], [34.550, 31.560], [34.490, 31.590], [34.450, 31.550], [34.395, 31.480], [34.340, 31.400], [34.295, 31.320], [34.265, 31.255], [34.255, 31.235]] },
-      // Serbia (as FRY/Serbia and Montenegro ~2000, includes Kosovo)
-      { iso3: 'SRB', name: 'Serbia', coords: [[20.87, 45.42], [21.48, 45.18], [21.56, 44.77], [22.15, 44.48], [22.46, 44.70], [22.71, 44.58], [22.47, 44.41], [22.66, 44.23], [22.41, 44.01], [22.50, 43.64], [22.99, 43.21], [22.60, 42.90], [22.44, 42.58], [22.55, 42.46], [22.38, 42.32], [21.92, 42.30], [21.58, 42.25], [21.54, 42.32], [21.66, 42.44], [21.78, 42.68], [21.63, 42.68], [21.44, 42.86], [21.27, 42.91], [21.14, 43.07], [20.96, 43.13], [20.81, 43.27], [20.64, 43.22], [20.50, 42.88], [20.26, 42.81], [20.34, 42.90], [19.96, 43.11], [19.63, 43.21], [19.48, 43.35], [19.22, 43.52], [19.45, 43.57], [19.60, 44.04], [19.12, 44.42], [19.37, 44.86], [19.01, 44.86], [19.39, 45.24], [19.07, 45.52], [18.83, 45.91], [19.60, 46.17], [20.22, 46.13], [20.76, 45.73], [20.87, 45.42]] },
-      // Montenegro (part of FRY ~2000)
-      { iso3: 'MNE', name: 'Montenegro', coords: [[19.80, 42.50], [19.74, 42.69], [19.30, 42.20], [19.37, 41.88], [19.16, 41.96], [18.88, 42.28], [18.45, 42.48], [18.56, 42.65], [18.71, 43.20], [19.03, 43.43], [19.22, 43.52], [19.48, 43.35], [19.63, 43.21], [19.96, 43.11], [20.34, 42.90], [20.26, 42.81], [20.07, 42.59], [19.80, 42.50]] },
+      // Federal Republic of Yugoslavia: Serbia and Montenegro in 2000 (Kosovo was part of Serbia)
+      { iso3: 'YUG', name: 'Yugoslavia', coords: [[18.43, 41.85], [19.37, 41.88], [18.88, 42.28], [18.45, 42.48], [18.71, 43.20], [19.22, 43.52], [19.60, 44.04], [19.12, 44.42], [19.39, 45.24], [18.83, 45.91], [20.22, 46.13], [20.87, 45.42], [22.99, 43.21], [22.60, 42.90], [22.38, 42.32], [21.58, 42.25], [20.07, 42.59], [19.80, 42.50], [19.30, 42.20], [19.16, 41.96], [18.43, 41.85]] },
       // South Sudan
       { iso3: 'SSD', name: 'South Sudan', coords: [[33.96, 9.46], [33.97, 8.68], [33.83, 8.38], [33.29, 8.35], [32.95, 7.78], [33.57, 7.71], [34.08, 7.23], [34.25, 6.83], [34.71, 6.59], [35.30, 5.51], [34.62, 4.85], [34.01, 4.25], [33.39, 3.79], [32.69, 3.79], [31.88, 3.56], [31.25, 3.78], [30.83, 3.51], [29.95, 4.17], [29.72, 4.60], [29.16, 4.39], [28.70, 4.46], [28.43, 4.29], [27.98, 4.41], [27.37, 5.23], [27.21, 5.55], [26.47, 5.95], [26.21, 6.55], [25.80, 6.98], [25.12, 7.50], [25.11, 7.83], [24.57, 8.23], [23.89, 8.62], [24.19, 8.73], [24.54, 8.92], [24.79, 9.81], [25.07, 10.27], [25.79, 10.41], [25.96, 10.14], [26.48, 9.55], [26.75, 9.47], [27.11, 9.64], [27.83, 9.60], [27.97, 9.40], [28.97, 9.40], [29.00, 9.60], [29.52, 9.79], [29.62, 10.08], [30.00, 10.29], [30.84, 9.71], [31.35, 9.81], [31.85, 10.53], [32.40, 11.08], [32.31, 11.68], [32.07, 11.97], [32.67, 12.02], [32.74, 12.25], [33.21, 12.18], [33.09, 11.44], [33.21, 10.72], [33.72, 10.33], [33.84, 9.98], [33.82, 9.48], [33.96, 9.46]] },
     ];

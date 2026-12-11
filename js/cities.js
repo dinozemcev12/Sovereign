@@ -91,12 +91,14 @@ export class CitiesLayer {
     const x = this.map.lonToX(lon);
     const y = this.map.latToY(lat);
     
-    const id = `${props.adm0_a3 || 'UNK'}_${props.name || 'unknown'}_${lon}_${lat}`;
+    const sourceCountry = props.adm0_a3 || '';
+    const country = ['SRB', 'MNE', 'CS-KM'].includes(sourceCountry) ? 'YUG' : sourceCountry;
+    const id = `${sourceCountry || 'UNK'}_${props.name || 'unknown'}_${lon}_${lat}`;
     
     const name = props.name || props.name_en || 'Unknown';
     const nameRu = props.name_ru || name;
     const popMax = props.pop_max || props.pop_min || 0;
-    const isCapital = props.adm0cap === 1 || props.featurecla === 'Admin-0 capital';
+    const isCapital = (props.adm0cap === 1 || props.featurecla === 'Admin-0 capital') && sourceCountry !== 'MNE' && sourceCountry !== 'CS-KM';
     const isAdminCapital = props.featurecla === 'Admin-1 capital';
     const scalerank = props.scalerank || 99;
 
@@ -109,8 +111,9 @@ export class CitiesLayer {
       lon,
       lat,
       population: popMax,
-      country: props.adm0_a3 || '',
-      countryName: props.adm0name || '',
+      country,
+      countryIso3: country,
+      countryName: country === 'YUG' ? 'Yugoslavia' : (props.adm0name || ''),
       region: props.adm1name || '',
       isCapital,
       wasCapital: isCapital,
@@ -404,7 +407,10 @@ export class CitiesLayer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
 
-    const placed = [];
+    // Spatial hash keeps collision checks local. Comparing every label with
+    // every previously placed label becomes quadratic in dense regions.
+    const placed = new Map();
+    const cellSize = 256;
     const pad = 4 / zoom;
 
     for (const c of candidates) {
@@ -424,7 +430,17 @@ export class CitiesLayer {
 
       // Проверка пересечения с уже размещёнными подписями
       let overlaps = false;
-      for (const r of placed) {
+      const minCellX = Math.floor(x0 / cellSize);
+      const maxCellX = Math.floor(x1 / cellSize);
+      const minCellY = Math.floor(y0 / cellSize);
+      const maxCellY = Math.floor(y1 / cellSize);
+      const nearby = new Set();
+      for (let cellY = minCellY; cellY <= maxCellY; cellY++) {
+        for (let cellX = minCellX; cellX <= maxCellX; cellX++) {
+          for (const r of placed.get(`${cellX},${cellY}`) || []) nearby.add(r);
+        }
+      }
+      for (const r of nearby) {
         if (x0 < r.x1 && x1 > r.x0 && y0 < r.y1 && y1 > r.y0) {
           overlaps = true;
           break;
@@ -432,7 +448,15 @@ export class CitiesLayer {
       }
       if (overlaps) continue;
 
-      placed.push({ x0, x1, y0, y1 });
+      const rect = { x0, x1, y0, y1 };
+      for (let cellY = minCellY; cellY <= maxCellY; cellY++) {
+        for (let cellX = minCellX; cellX <= maxCellX; cellX++) {
+          const key = `${cellX},${cellY}`;
+          let bucket = placed.get(key);
+          if (!bucket) placed.set(key, bucket = []);
+          bucket.push(rect);
+        }
+      }
 
       // Тень для читаемости
       ctx.save();

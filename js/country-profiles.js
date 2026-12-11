@@ -5,7 +5,7 @@ const CULTURES = {
   american: 'USA CAN AUS NZL GBR IRL BHS BMU BLZ FLK JAM TTO PRI'.split(' '),
   ukrainian: ['UKR'],
   russian: ['RUS'],
-  slavic: 'BLR POL CZE SVK BGR HRV BIH SRB MDA MKD SVN ALB CS-KM'.split(' '),
+  slavic: 'BLR POL CZE SVK BGR HRV BIH YUG MDA MKD SVN ALB'.split(' '),
   baltic: 'EST LVA LTU'.split(' '),
   german: 'DEU AUT CHE LUX NLD'.split(' '),
   nordic: 'DNK SWE NOR ISL FIN GRL'.split(' '),

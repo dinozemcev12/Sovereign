@@ -417,6 +417,7 @@ document.getElementById('peace-finish-button').addEventListener('click', () => {
   const territories = new Set(activePeaceConference.territories || []);
   warfare.completeConference(id);
   if (army) {
+    army.clearPeaceOrders(aggressor, defeated, territories);
     for (const t of territories) army.clearWarOccupation(aggressor, t);
     army.clearWarOccupation(aggressor, defeated);
     army._occDirty = true;

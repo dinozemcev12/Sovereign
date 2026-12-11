@@ -1,0 +1,9 @@
+Historical national boundaries for the year 2000
+
+Source: University of Minnesota, Historic National Boundaries layer, Year_2000.
+The layer cites the U.S. Central Intelligence Agency (2000), Library of Congress.
+ArcGIS service: https://services.arcgis.com/8df8p0NlLFEShl0r/arcgis/rest/services/Historic_National_Boundaries_NEW/FeatureServer/0
+
+data/build_2000_boundaries.py creates the simplified map geometry and the
+compressed higher-detail geometry used when zoomed in. Custom territories
+without a matching 2000 source feature keep their existing local geometry.

@@ -16,7 +16,7 @@ export class Game {
     this.input = new Input(canvas);
     this.map = new WorldMap(options.map || {});
     this.countries = new CountryLayer(this.map, this.canvas, this.ctx, {
-      dataUrl: options.countriesData || 'data/countries_2000.geojson',
+      dataUrl: options.countriesData || 'data/countries_2000_proper.geojson',
       language: options.language || 'en',
       onReady: () => {
         console.log('CountryLayer готов');
@@ -57,6 +57,12 @@ export class Game {
 
     this.lastTime = performance.now();
     this.running = false;
+    this.lastHoverCheck = 0;
+    this.lastHoverX = NaN;
+    this.lastHoverY = NaN;
+    this.lastHoverCameraX = NaN;
+    this.lastHoverCameraY = NaN;
+    this.lastHoverZoom = NaN;
 
     // Обработка кликов
     this._onClick = this._onClick.bind(this);
@@ -146,9 +152,22 @@ export class Game {
     }
 
     // Ховер над страной
-    if (this.countries.ready) {
+    // Hit-testing walks detailed country polygons. Run it only when the pointer
+    // moves, and cap it at 20 checks per second while it is moving.
+    if (this.countries.ready && (
+      input.mouse.x !== this.lastHoverX || input.mouse.y !== this.lastHoverY
+      || map.camera.x !== this.lastHoverCameraX || map.camera.y !== this.lastHoverCameraY
+      || map.zoom !== this.lastHoverZoom
+    )
+      && performance.now() - this.lastHoverCheck >= 50) {
       const hovered = this.countries.getCountryAt(input.mouse.x, input.mouse.y, this.options.territorialClaims?.() || []);
       this.countries.hoveredCountry = hovered ? hovered.iso3 : null;
+      this.lastHoverX = input.mouse.x;
+      this.lastHoverY = input.mouse.y;
+      this.lastHoverCameraX = map.camera.x;
+      this.lastHoverCameraY = map.camera.y;
+      this.lastHoverZoom = map.zoom;
+      this.lastHoverCheck = performance.now();
     }
 
     map.update(dt);
@@ -162,9 +181,10 @@ export class Game {
 
     this.map.draw(ctx);
     this.countries.draw(ctx);
+    const claims = this.options.territorialClaims?.() || [];
     this.options.onTerritoriesDraw?.(ctx);
-    this.countries.drawPoliticalBorders(ctx, this.options.territorialClaims?.() || []);
-    this.countries.drawLabels(ctx, this.options.territorialClaims?.() || []);
+    this.countries.drawPoliticalBorders(ctx, claims);
+    this.countries.drawLabels(ctx, claims);
     this.cities.draw(ctx);
     this.options.onOverlayDraw?.(ctx);
   }
