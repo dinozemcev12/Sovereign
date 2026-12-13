@@ -2299,8 +2299,11 @@ function updateArmyPanel() {
   if (supplySummary) {
     const depots = army.supplyDepots.filter((depot) => depot.owner === playerCountryIso3);
     const lines = army.supplyLines.filter((line) => line.owner === playerCountryIso3);
-    const connected = army._getConnectedDepotIds(playerCountryIso3).size;
-    supplySummary.textContent = `Пунктов: ${depots.length} · Линий: ${lines.length} · Подключено: ${connected}`;
+    const connected = army._getDepotRoutes(playerCountryIso3).size;
+    const stock = depots.reduce((sum, depot) => sum + (depot.stock || 0), 0);
+    const capacity = depots.reduce((sum, depot) => sum + (depot.maxStock || 240), 0);
+    const throughput = lines.reduce((sum, line) => sum + (line.capacity || 30), 0);
+    supplySummary.textContent = `Связанные склады: ${connected}/${depots.length} · Запас: ${Math.round(stock)}/${capacity} · Ж/д ${lines.length} · поток ${throughput}/ч`;
   }
 
   const selBox = document.getElementById('army-selection-box');
@@ -2403,12 +2406,12 @@ function setArmyCommandMode(mode) {
 document.getElementById('build-supply-depot')?.addEventListener('click', () => {
   if (!playerCountryIso3) return;
   setArmyCommandMode('supply-depot');
-  if (armyCommandMode) showNotification('Нажмите на свою территорию, чтобы разместить пункт снабжения · $12M.');
+  if (armyCommandMode) showNotification('Нажмите на свою территорию, чтобы разместить склад с выбранным уровнем мотоподвоза.');
 });
 document.getElementById('build-supply-line')?.addEventListener('click', () => {
   if (!playerCountryIso3) return;
   setArmyCommandMode('supply-line');
-  if (armyCommandMode) showNotification('Выберите на карте два своих города или пункта снабжения.');
+  if (armyCommandMode) showNotification('Выберите город или склад, затем второй узел. Уровень дороги определяет пропускную способность.');
 });
 
 function notifyFortificationResult(result) {
@@ -2534,9 +2537,10 @@ window.addEventListener('pointerup', (event) => {
     armyCommandActive = false;
     const pt = peaceWorldPoint(event);
     if (mode === 'supply-depot') {
-      const result = army.buildSupplyDepot(playerCountryIso3, pt.x, pt.y);
-      const message = result.ok ? 'Пункт снабжения построен.'
-        : result.reason === 'no-treasury' ? 'Не хватает средств: пункт стоит $12M.'
+      const motorization = Number(document.getElementById('supply-motorization')?.value || 0);
+      const result = army.buildSupplyDepot(playerCountryIso3, pt.x, pt.y, motorization);
+      const message = result.ok ? `Склад построен · ${motorization ? `мотоподвоз ${motorization}` : 'без моторизации'} · ${formatMoney(result.cost)}.`
+        : result.reason === 'no-treasury' ? `Не хватает средств: склад стоит ${formatMoney(result.cost)}.`
           : result.reason === 'too-close' ? 'Рядом уже есть пункт снабжения.'
             : 'Пункт можно строить только на своей территории.';
       showNotification(message, !result.ok);
@@ -2550,8 +2554,9 @@ window.addEventListener('pointerup', (event) => {
         pendingSupplyLineStartId = node.id;
         showNotification('Теперь выберите второй узел сети снабжения.');
       } else {
-        const result = army.createSupplyLine(playerCountryIso3, pendingSupplyLineStartId, node.id);
-        const message = result.ok ? 'Линия снабжения подключена.'
+        const railLevel = Number(document.getElementById('supply-rail-level')?.value || 1);
+        const result = army.createSupplyLine(playerCountryIso3, pendingSupplyLineStartId, node.id, railLevel);
+        const message = result.ok ? `Ж/д уровня ${railLevel} подключена · ${formatMoney(result.cost)}.`
           : result.reason === 'too-far' ? 'Узлы слишком далеко друг от друга.'
             : result.reason === 'blocked-route' ? 'Маршрут должен проходить по вашей территории.'
               : result.reason === 'already-connected' ? 'Эти узлы уже соединены.'
@@ -2757,6 +2762,7 @@ function updateMapModeLegend() {
       `<span><i class="legend-dot" style="background:#e6bd42"></i>${en ? 'Medium' : 'Среднее'}</span>`,
       `<span><i class="legend-dot" style="background:#42bf78"></i>${en ? 'Good' : 'Хорошее'}</span>`,
       `<span><i class="legend-dot" style="background:#38bdf8"></i>${en ? 'Route' : 'Линия'}</span>`,
+      `<span><i class="legend-dot" style="background:#fbbf24"></i>${en ? 'Hub' : 'Склад'}</span>`,
     ].join('');
   } else if (activeMapMode === 'terrain') {
     mapModeLegend.classList.remove('hidden');

@@ -76,7 +76,7 @@ export class Warfare {
     }, Infinity);
     const base = Number.isFinite(nearest) ? clamp(1 - nearest * 0.12, 0.3, 1) : 0.25;
     const network = this.logisticsProvider?.(ownerIso3, targetIso3);
-    return Number.isFinite(network) ? clamp(base * (0.55 + 0.45 * network), 0.12, 1) : base;
+    return Number.isFinite(network) ? clamp(base * (0.2 + 0.8 * network), 0.08, 1) : base;
   }
   getWar(a, b) { return this.wars.get(this._key(a, b)) || null; }
   getFront(a, b) { return this.fronts.get(this._key(a, b)) || null; }

@@ -175,6 +175,10 @@
   font-size: 10px;
 }
 
+.supply-build-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 #game.army-command-active {
   cursor: crosshair;
 }

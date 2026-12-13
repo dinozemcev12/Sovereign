@@ -208,9 +208,21 @@
 
         <div class="army-tab-section">
           <div class="army-panel-head"><span>Логистика и снабжение</span></div>
+          <label class="army-hint" for="supply-motorization">Мотоподвоз у нового склада</label>
+          <select class="army-country-select" id="supply-motorization">
+            <option value="0">Без автотранспорта · $12M</option>
+            <option value="1">Мотоподвоз I · $20M</option>
+            <option value="2">Мотоподвоз II · $28M</option>
+          </select>
+          <label class="army-hint" for="supply-rail-level">Уровень железной дороги</label>
+          <select class="army-country-select" id="supply-rail-level">
+            <option value="1">I · низкая пропускная способность</option>
+            <option value="2">II · средняя пропускная способность</option>
+            <option value="3">III · высокая пропускная способность</option>
+          </select>
           <div class="army-recruit-row supply-build-row">
             <button class="army-btn" id="build-supply-depot" type="button">Пункт снабжения<span class="army-btn-sub">На карте · $12M</span></button>
-            <button class="army-btn" id="build-supply-line" type="button">Соединить точки<span class="army-btn-sub">Выберите 2 узла</span></button>
+            <button class="army-btn" id="build-supply-line" type="button">Железная дорога<span class="army-btn-sub">Соединить 2 узла</span></button>
           </div>
           <div class="army-hint" id="supply-summary">0 пунктов · 0 линий</div>
         </div>

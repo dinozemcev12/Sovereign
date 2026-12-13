@@ -21,6 +21,7 @@ export const UNIT_TYPES = {
     treasuryCost: 15_000_000,
     upkeepPerDay: 25_000,
     speed: 18,
+    supplyUse: 1,
     attack: 1.0,
     defense: 1.35,
     range: 26,
@@ -35,6 +36,7 @@ export const UNIT_TYPES = {
     treasuryCost: 32_000_000,
     upkeepPerDay: 65_000,
     speed: 32,
+    supplyUse: 1.75,
     attack: 1.45,
     defense: 1.1,
     range: 28,
@@ -49,6 +51,7 @@ export const UNIT_TYPES = {
     treasuryCost: 28_000_000,
     upkeepPerDay: 55_000,
     speed: 14,
+    supplyUse: 1.5,
     attack: 1.6,
     defense: 0.75,
     range: 56,
@@ -82,7 +85,8 @@ export class ArmyManager {
     this.nextSupplyDepotId = 1;
     this.nextSupplyLineId = 1;
     this.mapMode = 'political';
-    this._connectedSupplyCache = new Map();
+    this._supplyRouteCache = new Map();
+    this._operationalSupplyLineIds = new Map();
     this.nextFortificationId = 1;
     this.nextId = 1;
     this.cityControl = new Map(); // cityId -> ownerIso3
@@ -114,7 +118,8 @@ export class ArmyManager {
     this.supplyLines = [];
     this.nextSupplyDepotId = 1;
     this.nextSupplyLineId = 1;
-    this._connectedSupplyCache.clear();
+    this._supplyRouteCache.clear();
+    this._operationalSupplyLineIds.clear();
     this.nextFortificationId = 1;
     this.nextId = 1;
     this.cityControl.clear();
@@ -134,16 +139,20 @@ export class ArmyManager {
     return country?.owner || city.country;
   }
 
-  buildSupplyDepot(ownerIso3, x, y) {
+  buildSupplyDepot(ownerIso3, x, y, motorization = 0) {
     const country = this._countryAtWorld(x, y);
     if (!country || (country.owner || country.iso3) !== ownerIso3) return { ok: false, reason: 'not-own-territory' };
     if (this.supplyDepots.some((depot) => Math.hypot(depot.x - x, depot.y - y) < 90)) return { ok: false, reason: 'too-close' };
     const state = this.getCountryState(ownerIso3);
-    if (!state || state.treasury < SUPPLY_DEPOT_COST) return { ok: false, reason: 'no-treasury' };
-    state.treasury -= SUPPLY_DEPOT_COST;
-    const depot = { id: `sd${this.nextSupplyDepotId++}`, owner: ownerIso3, x, y };
+    const motorizationLevel = clamp(Math.floor(Number(motorization) || 0), 0, 2);
+    const cost = SUPPLY_DEPOT_COST + motorizationLevel * 8_000_000;
+    if (!state || state.treasury < cost) return { ok: false, reason: 'no-treasury', cost };
+    state.treasury -= cost;
+    const depot = { id: `sd${this.nextSupplyDepotId++}`, owner: ownerIso3, x, y,
+      stock: 140, maxStock: 240, motorization: motorizationLevel, routeCapacity: 0 };
     this.supplyDepots.push(depot);
-    return { ok: true, depot };
+    this._supplyRouteCache.clear();
+    return { ok: true, depot, cost };
   }
 
   _getSupplyNode(ownerIso3, id) {
@@ -156,6 +165,20 @@ export class ArmyManager {
     if (!depot) return null;
     const country = this._countryAtWorld(depot.x, depot.y);
     return country && (country.owner || country.iso3) === ownerIso3 ? depot : null;
+  }
+
+  _isSupplyLineOperational(ownerIso3, line) {
+    const from = this._getSupplyNode(ownerIso3, line.fromId);
+    const to = this._getSupplyNode(ownerIso3, line.toId);
+    if (!from || !to) return false;
+    const distance = Math.hypot(from.x - to.x, from.y - to.y);
+    const samples = Math.ceil(distance / 160);
+    for (let step = 1; step < samples; step++) {
+      const t = step / samples;
+      const country = this._countryAtWorld(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+      if (!country || (country.owner || country.iso3) !== ownerIso3) return false;
+    }
+    return true;
   }
 
   getSupplyNodeAt(ownerIso3, x, y, radius = 180) {
@@ -173,7 +196,7 @@ export class ArmyManager {
     return best;
   }
 
-  createSupplyLine(ownerIso3, fromId, toId) {
+  createSupplyLine(ownerIso3, fromId, toId, level = 1) {
     if (!fromId || !toId || fromId === toId) return { ok: false, reason: 'invalid-endpoints' };
     const from = this._getSupplyNode(ownerIso3, fromId);
     const to = this._getSupplyNode(ownerIso3, toId);
@@ -189,72 +212,152 @@ export class ArmyManager {
     const exists = this.supplyLines.some((line) => line.owner === ownerIso3 &&
       ((line.fromId === fromId && line.toId === toId) || (line.fromId === toId && line.toId === fromId)));
     if (exists) return { ok: false, reason: 'already-connected' };
-    const cost = Math.ceil(distance / 100) * SUPPLY_LINE_COST_PER_100;
+    const railLevel = clamp(Math.floor(Number(level) || 1), 1, 3);
+    const cost = Math.ceil(distance / 100) * SUPPLY_LINE_COST_PER_100 * railLevel;
     const state = this.getCountryState(ownerIso3);
     if (!state || state.treasury < cost) return { ok: false, reason: 'no-treasury', cost };
     state.treasury -= cost;
-    const line = { id: `sl${this.nextSupplyLineId++}`, owner: ownerIso3, fromId, toId };
+    const line = { id: `sl${this.nextSupplyLineId++}`, owner: ownerIso3, fromId, toId,
+      level: railLevel, capacity: 30 * railLevel };
     this.supplyLines.push(line);
-    this._connectedSupplyCache.clear();
+    this._supplyRouteCache.clear();
     return { ok: true, line, cost };
   }
 
-  _getConnectedDepotIds(ownerIso3) {
-    if (this._connectedSupplyCache.has(ownerIso3)) return this._connectedSupplyCache.get(ownerIso3);
-    const sources = new Set(this._getPlayerCitiesFast(ownerIso3).map((city) => `city:${city.id}`));
-    const connectedNodes = new Set(sources);
-    const connectedDepots = new Set();
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const line of this.supplyLines) {
-        const fromConnected = connectedNodes.has(line.fromId) && this._getSupplyNode(ownerIso3, line.fromId);
-        const toConnected = connectedNodes.has(line.toId) && this._getSupplyNode(ownerIso3, line.toId);
-        if (line.owner !== ownerIso3 || !fromConnected && !toConnected) continue;
-        const otherId = fromConnected ? line.toId : line.fromId;
-        if (!this._getSupplyNode(ownerIso3, otherId) || connectedNodes.has(otherId)) continue;
-        connectedNodes.add(otherId);
-        if (!String(otherId).startsWith('city:')) connectedDepots.add(otherId);
-        changed = true;
+  _getDepotRoutes(ownerIso3) {
+    if (this._supplyRouteCache.has(ownerIso3)) return this._supplyRouteCache.get(ownerIso3);
+    const graph = new Map();
+    const operationalLineIds = new Set();
+    const addEdge = (from, to, distance, capacity) => {
+      if (!graph.has(from)) graph.set(from, []);
+      graph.get(from).push({ to, distance, capacity });
+    };
+    for (const line of this.supplyLines) {
+      if (line.owner !== ownerIso3 || !this._isSupplyLineOperational(ownerIso3, line)) continue;
+      operationalLineIds.add(line.id);
+      const from = this._getSupplyNode(ownerIso3, line.fromId);
+      const to = this._getSupplyNode(ownerIso3, line.toId);
+      if (!from || !to) continue;
+      const distance = Math.hypot(from.x - to.x, from.y - to.y);
+      const baseCapacity = Number.isFinite(line.capacity) ? line.capacity : 30 * clamp(line.level || 1, 1, 3);
+      const samples = Math.max(1, Math.ceil(distance / 160));
+      let terrainCapacity = 1;
+      for (let sample = 0; sample <= samples; sample++) {
+        const t = sample / samples;
+        terrainCapacity = Math.min(terrainCapacity,
+          getTerrainAt(this.map, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t).supply);
+      }
+      const capacity = baseCapacity * terrainCapacity;
+      addEdge(line.fromId, line.toId, distance, capacity);
+      addEdge(line.toId, line.fromId, distance, capacity);
+    }
+
+    const routes = new Map();
+    const queue = [];
+    for (const city of this._getPlayerCitiesFast(ownerIso3)) {
+      const id = `city:${city.id}`;
+      if (!graph.has(id)) continue;
+      const cityCapacity = clamp(20 + Math.log10((city.population || 0) / 50_000 + 1) * 25, 20, 80);
+      routes.set(id, { distance: 0, capacity: cityCapacity });
+      queue.push({ id, distance: 0, capacity: cityCapacity });
+    }
+    while (queue.length) {
+      queue.sort((a, b) => a.distance - b.distance);
+      const current = queue.shift();
+      const known = routes.get(current.id);
+      if (!known || current.distance !== known.distance || current.capacity !== known.capacity) continue;
+      for (const edge of graph.get(current.id) || []) {
+        const distance = current.distance + edge.distance;
+        const capacity = Math.min(current.capacity, edge.capacity);
+        const previous = routes.get(edge.to);
+        if (previous && (distance > previous.distance || distance === previous.distance && capacity <= previous.capacity)) continue;
+        routes.set(edge.to, { distance, capacity });
+        queue.push({ id: edge.to, distance, capacity });
       }
     }
-    this._connectedSupplyCache.set(ownerIso3, connectedDepots);
-    return connectedDepots;
+    const depotRoutes = new Map([...routes].filter(([id]) => !String(id).startsWith('city:')));
+    this._operationalSupplyLineIds.set(ownerIso3, operationalLineIds);
+    this._supplyRouteCache.set(ownerIso3, depotRoutes);
+    return depotRoutes;
+  }
+
+  _getUnitSupplyDepot(unit) {
+    const routes = this._getDepotRoutes(unit.owner);
+    let best = null;
+    let bestDistance = Infinity;
+    for (const depot of this.supplyDepots) {
+      const route = routes.get(depot.id);
+      if (depot.owner !== unit.owner || !route || depot.stock <= 0) continue;
+      const distance = Math.hypot(depot.x - unit.x, depot.y - unit.y);
+      const radius = 280 + clamp(depot.motorization || 0, 0, 2) * 150;
+      if (distance <= radius && distance < bestDistance) {
+        best = { depot, route, distance, radius };
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  _tickSupplyNetwork() {
+    const owners = new Set(this.supplyDepots.map((depot) => depot.owner));
+    for (const owner of owners) {
+      const routes = this._getDepotRoutes(owner);
+      for (const depot of this.supplyDepots) {
+        if (depot.owner !== owner) continue;
+        const route = routes.get(depot.id);
+        depot.routeCapacity = route?.capacity || 0;
+        if (!route) continue;
+        const distanceFactor = 1 / (1 + route.distance / 4500);
+        const delivery = Math.min(route.capacity, 80) * distanceFactor;
+        depot.stock = Math.min(depot.maxStock || 240, (depot.stock || 0) + delivery);
+      }
+    }
+  }
+
+  _getCitySupplyTarget(unit) {
+    const nearestCity = this._getNearestFriendlyCity(unit, 260);
+    return nearestCity
+      ? (nearestCity.dist < 130 ? 65 : nearestCity.dist < 260 ? 35 : 0)
+      : 0;
+  }
+
+  _getDepotSupplyTarget(source) {
+    if (!source) return 0;
+    const stockRatio = clamp(source.depot.stock / (source.depot.maxStock || 240), 0, 1);
+    const routeFactor = clamp(0.65 + source.route.capacity / 200, 0.72, 1.05);
+    const distanceFactor = 0.55 + 0.45 * (1 - source.distance / source.radius);
+    return Math.round((25 + stockRatio * 75) * routeFactor * distanceFactor);
   }
 
   getUnitSupplyTarget(unit) {
-    const nearestCity = this._getNearestFriendlyCity(unit, 260);
-    let target = nearestCity
-      ? (nearestCity.dist < 130 ? 100 : nearestCity.dist < 260 ? 75 : 50)
-      : 0;
-    const connected = this._getConnectedDepotIds(unit.owner);
-    for (const depot of this.supplyDepots) {
-      if (depot.owner !== unit.owner || !connected.has(depot.id)) continue;
-      const distance = Math.hypot(depot.x - unit.x, depot.y - unit.y);
-      if (distance <= 330) target = Math.max(target, Math.round(clamp(100 - distance * 0.2, 35, 100)));
-    }
-    return target;
+    return Math.max(this._getCitySupplyTarget(unit), this._getDepotSupplyTarget(this._getUnitSupplyDepot(unit)));
   }
 
   getLogisticsSupplyRatio(ownerIso3, targetIso3) {
-    const connected = this._getConnectedDepotIds(ownerIso3);
-    if (!connected.size) return null;
+    const routes = this._getDepotRoutes(ownerIso3);
+    if (!routes.size) return null;
     const target = this.countries.countries.get(targetIso3);
     if (!target?.centroid) return null;
-    let nearest = Infinity;
+    let bestSupply = -1;
     for (const depot of this.supplyDepots) {
-      if (depot.owner !== ownerIso3 || !connected.has(depot.id)) continue;
-      nearest = Math.min(nearest, Math.hypot(depot.x - target.centroid.x, depot.y - target.centroid.y));
+      const route = routes.get(depot.id);
+      if (depot.owner !== ownerIso3 || !route) continue;
+      const distance = Math.hypot(depot.x - target.centroid.x, depot.y - target.centroid.y);
+      const supply = clamp(depot.stock / (depot.maxStock || 240), 0, 1)
+        * clamp(route.capacity / 90, 0.25, 1) * clamp(1 - distance / 4200, 0.15, 1);
+      bestSupply = Math.max(bestSupply, supply);
     }
-    return Number.isFinite(nearest) ? clamp(1 - nearest / 3600, 0.15, 1) : null;
+    return bestSupply >= 0 ? bestSupply : null;
   }
 
   invalidateSupplyNetwork() {
-    this._connectedSupplyCache.clear();
+    this._supplyRouteCache.clear();
+    this._operationalSupplyLineIds.clear();
   }
 
   _drawSupplyNetwork(ctx, ownerIso3) {
     if (!ownerIso3) return;
+    const routes = this._getDepotRoutes(ownerIso3);
     const resolve = (id) => {
       if (String(id).startsWith('city:')) {
         const city = this.cities?.cities.get(String(id).slice(5));
@@ -270,17 +373,31 @@ export class ArmyManager {
       const from = resolve(line.fromId), to = resolve(line.toId);
       if (!from || !to) continue;
       ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)'; ctx.lineWidth = 4 / this.map.zoom;
-      ctx.setLineDash([12 / this.map.zoom, 7 / this.map.zoom]); ctx.stroke();
+      const level = clamp(line.level || 1, 1, 3);
+      const active = this._operationalSupplyLineIds.get(ownerIso3)?.has(line.id) &&
+        (String(line.fromId).startsWith('city:') || String(line.toId).startsWith('city:')
+          || routes.has(line.fromId) || routes.has(line.toId));
+      ctx.strokeStyle = active ? `rgba(56, 189, 248, ${0.55 + level * 0.12})` : 'rgba(248, 113, 113, 0.7)';
+      ctx.lineWidth = (1.5 + level) / this.map.zoom;
+      ctx.setLineDash([12 / this.map.zoom, (4 + (3 - level) * 3) / this.map.zoom]); ctx.stroke();
     }
     ctx.setLineDash([]);
     for (const depot of this.supplyDepots) {
       if (depot.owner !== ownerIso3) continue;
+      const radius = 280 + clamp(depot.motorization || 0, 0, 2) * 150;
+      const route = routes.get(depot.id);
+      const stockRatio = clamp((depot.stock || 0) / (depot.maxStock || 240), 0, 1);
+      ctx.beginPath(); ctx.arc(depot.x, depot.y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = route ? `rgba(34, 197, 94, ${0.035 + stockRatio * 0.07})` : 'rgba(248, 113, 113, 0.035)';
+      ctx.fill();
       ctx.beginPath(); ctx.arc(depot.x, depot.y, 8 / this.map.zoom, 0, Math.PI * 2);
-      ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#fff7ed'; ctx.lineWidth = 2 / this.map.zoom;
+      ctx.fillStyle = !route ? '#ef4444' : stockRatio > 0.4 ? '#fbbf24' : '#ef4444';
+      ctx.strokeStyle = '#fff7ed'; ctx.lineWidth = 2 / this.map.zoom;
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#422006'; ctx.font = `${10 / this.map.zoom}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('С', depot.x, depot.y);
+      ctx.fillStyle = '#f8fafc'; ctx.font = `600 ${9 / this.map.zoom}px sans-serif`;
+      ctx.textBaseline = 'top'; ctx.fillText(`${Math.round(depot.stock || 0)}/${depot.maxStock || 240}`, depot.x, depot.y + 11 / this.map.zoom);
     }
     ctx.restore();
   }
@@ -939,7 +1056,8 @@ export class ArmyManager {
   }
 
   advanceHour() {
-    this._connectedSupplyCache.clear();
+    this._supplyRouteCache.clear();
+    this._tickSupplyNetwork();
     for (const unit of this.units) {
       unit.inCombat = false;
     }
@@ -1064,9 +1182,17 @@ export class ArmyManager {
 
     // 4. Снабжение и пополнение
     for (const unit of this.units) {
-      const targetSupply = Math.round(this.getUnitSupplyTarget(unit) * getTerrainAt(this.map, unit.x, unit.y).supply);
+      const citySupply = this._getCitySupplyTarget(unit);
+      const source = this._getUnitSupplyDepot(unit);
+      const depotSupply = this._getDepotSupplyTarget(source);
+      const targetSupply = Math.round(Math.max(citySupply, depotSupply) * getTerrainAt(this.map, unit.x, unit.y).supply);
       unit.supply = clamp(unit.supply + Math.sign(targetSupply - unit.supply) * 10, 0, 100);
       if (unit.supply < 20) unit.men = Math.max(0, unit.men - 0.08);
+      if (source && depotSupply > citySupply) {
+        const spec = UNIT_TYPES[unit.type] || UNIT_TYPES.infantry;
+        const demand = spec.supplyUse * (unit.men / Math.max(1, unit.maxMen)) * (unit.inCombat ? 1.8 : 1);
+        source.depot.stock = Math.max(0, source.depot.stock - demand);
+      }
 
       if (!unit.inCombat) {
         const orgRegen = unit.order === 'hold' ? 6 : 3;
@@ -2239,14 +2365,25 @@ export class ArmyManager {
       ? saved.nextFortificationId
       : this.fortifications.reduce((next, fort) => Math.max(next, (fort.id || 0) + 1), 1);
     this.supplyDepots = Array.isArray(saved.supplyDepots)
-      ? saved.supplyDepots.filter((depot) => depot && typeof depot.id === 'string' && depot.owner && Number.isFinite(depot.x) && Number.isFinite(depot.y))
+      ? saved.supplyDepots
+        .filter((depot) => depot && typeof depot.id === 'string' && depot.owner && Number.isFinite(depot.x) && Number.isFinite(depot.y))
+        .map((depot) => ({ ...depot,
+          stock: clamp(Number.isFinite(depot.stock) ? depot.stock : 140, 0, 1000),
+          maxStock: clamp(Number.isFinite(depot.maxStock) ? depot.maxStock : 240, 100, 1000),
+          motorization: clamp(Math.floor(Number.isFinite(depot.motorization) ? depot.motorization : 0), 0, 2),
+          routeCapacity: Math.max(0, depot.routeCapacity || 0),
+        }))
       : [];
     this.supplyLines = Array.isArray(saved.supplyLines)
-      ? saved.supplyLines.filter((line) => line && typeof line.id === 'string' && line.owner && line.fromId && line.toId)
+      ? saved.supplyLines
+        .filter((line) => line && typeof line.id === 'string' && line.owner && line.fromId && line.toId)
+        .map((line) => {
+          const level = clamp(Math.floor(Number.isFinite(line.level) ? line.level : 1), 1, 3);
+          return { ...line, level, capacity: Number.isFinite(line.capacity) ? clamp(line.capacity, 30, 90) : 30 * level };
+        })
       : [];
     this.nextSupplyDepotId = Number.isFinite(saved.nextSupplyDepotId) ? saved.nextSupplyDepotId : this.supplyDepots.length + 1;
     this.nextSupplyLineId = Number.isFinite(saved.nextSupplyLineId) ? saved.nextSupplyLineId : this.supplyLines.length + 1;
-    this._connectedSupplyCache.clear();
     if (Array.isArray(saved.cityControl)) {
       this.cityControl = new Map(saved.cityControl);
     }
