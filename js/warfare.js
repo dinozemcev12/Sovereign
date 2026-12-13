@@ -11,6 +11,7 @@ export class Warfare {
     this.territorialClaims = [];
     this.vassals = new Map();
     this.neighbors = null;
+    this.logisticsProvider = null;
   }
 
   _key(a, b) { return [a, b].sort().join(':'); }
@@ -73,7 +74,9 @@ export class Warfare {
       const steps = distance.get(iso3);
       return steps !== undefined ? Math.min(best, steps) : best;
     }, Infinity);
-    return Number.isFinite(nearest) ? clamp(1 - nearest * 0.12, 0.3, 1) : 0.25;
+    const base = Number.isFinite(nearest) ? clamp(1 - nearest * 0.12, 0.3, 1) : 0.25;
+    const network = this.logisticsProvider?.(ownerIso3, targetIso3);
+    return Number.isFinite(network) ? clamp(base * (0.55 + 0.45 * network), 0.12, 1) : base;
   }
   getWar(a, b) { return this.wars.get(this._key(a, b)) || null; }
   getFront(a, b) { return this.fronts.get(this._key(a, b)) || null; }

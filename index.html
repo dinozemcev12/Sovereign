@@ -206,6 +206,15 @@
           <div class="army-hint" id="fortifications-summary">Укреплённых областей: 0 · +25% к защите гарнизона</div>
         </div>
 
+        <div class="army-tab-section">
+          <div class="army-panel-head"><span>Логистика и снабжение</span></div>
+          <div class="army-recruit-row supply-build-row">
+            <button class="army-btn" id="build-supply-depot" type="button">Пункт снабжения<span class="army-btn-sub">На карте · $12M</span></button>
+            <button class="army-btn" id="build-supply-line" type="button">Соединить точки<span class="army-btn-sub">Выберите 2 узла</span></button>
+          </div>
+          <div class="army-hint" id="supply-summary">0 пунктов · 0 линий</div>
+        </div>
+
         <div class="army-selection-box hidden" id="army-selection-box">
           <div class="army-selection-info" id="army-selection-info">—</div>
           <div class="army-selection-stats" id="army-selection-stats">—</div>
@@ -428,6 +437,14 @@
     <button class="map-mode-btn" data-map-mode="economy" title="Экономика и население (F4)">
       <span class="map-mode-label" data-i18n="map-mode-economy">Экон.</span>
       <span class="map-mode-hotkey">F4</span>
+    </button>
+    <button class="map-mode-btn" data-map-mode="supply" title="Снабжение (F5)">
+      <span class="map-mode-label" data-i18n="map-mode-supply">Снабж.</span>
+      <span class="map-mode-hotkey">F5</span>
+    </button>
+    <button class="map-mode-btn" data-map-mode="terrain" title="Рельеф (F6)">
+      <span class="map-mode-label" data-i18n="map-mode-terrain">Рельеф</span>
+      <span class="map-mode-hotkey">F6</span>
     </button>
     <div class="map-mode-legend hidden" id="map-mode-legend"></div>
   </div>

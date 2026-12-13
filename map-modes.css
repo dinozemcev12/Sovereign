@@ -37,6 +37,12 @@
   transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
 }
 
+@media (max-width: 900px) {
+  .map-mode-bar { left: 8px; right: 8px; bottom: 8px; flex-wrap: wrap; }
+  .map-mode-btn { padding: 6px 8px; font-size: 9px; gap: 4px; }
+  .map-mode-legend { flex-wrap: wrap; font-size: 9px; }
+}
+
 .map-mode-btn:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;

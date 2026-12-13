@@ -6,6 +6,8 @@
  * ведут бои, захватывают города и снабжаются от своих городов.
  */
 
+import { drawTerrain, getTerrainAt } from './terrain.js';
+
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export const UNIT_TYPES = {
@@ -57,6 +59,8 @@ const CELL_SIZE = 24;
 const OCC_CELL = 10;
 const COMBAT_CELL_SIZE = 64;
 export const FORTIFICATION_COST = 30_000_000;
+export const SUPPLY_DEPOT_COST = 12_000_000;
+const SUPPLY_LINE_COST_PER_100 = 250_000;
 const FORTIFICATION_DEFENSE_BONUS = 0.25;
 
 export class ArmyManager {
@@ -73,12 +77,19 @@ export class ArmyManager {
     this.groupPlans = [];
     this.commandDraft = null;
     this.fortifications = [];
+    this.supplyDepots = [];
+    this.supplyLines = [];
+    this.nextSupplyDepotId = 1;
+    this.nextSupplyLineId = 1;
+    this.mapMode = 'political';
+    this._connectedSupplyCache = new Map();
     this.nextFortificationId = 1;
     this.nextId = 1;
     this.cityControl = new Map(); // cityId -> ownerIso3
     this.occupiedCells = new Map(); // "gx,gy" -> { owner, targetIso3 }
     this._occPathCache = new Map(); // "targetIso3:owner" -> Path2D
     this._occDirty = true;
+    this._occupationUpdateTimer = 0;
     this._landCache = new Map(); // "gx,gy" -> boolean
     this._landCountryCache = new Map(); // "gx,gy" -> country ISO for path access checks
     this._fogCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -99,6 +110,11 @@ export class ArmyManager {
     this.groupPlans = [];
     this.commandDraft = null;
     this.fortifications = [];
+    this.supplyDepots = [];
+    this.supplyLines = [];
+    this.nextSupplyDepotId = 1;
+    this.nextSupplyLineId = 1;
+    this._connectedSupplyCache.clear();
     this.nextFortificationId = 1;
     this.nextId = 1;
     this.cityControl.clear();
@@ -116,6 +132,157 @@ export class ArmyManager {
     if (this.cityControl.has(city.id)) return this.cityControl.get(city.id);
     const country = this.countries.countries.get(city.country);
     return country?.owner || city.country;
+  }
+
+  buildSupplyDepot(ownerIso3, x, y) {
+    const country = this._countryAtWorld(x, y);
+    if (!country || (country.owner || country.iso3) !== ownerIso3) return { ok: false, reason: 'not-own-territory' };
+    if (this.supplyDepots.some((depot) => Math.hypot(depot.x - x, depot.y - y) < 90)) return { ok: false, reason: 'too-close' };
+    const state = this.getCountryState(ownerIso3);
+    if (!state || state.treasury < SUPPLY_DEPOT_COST) return { ok: false, reason: 'no-treasury' };
+    state.treasury -= SUPPLY_DEPOT_COST;
+    const depot = { id: `sd${this.nextSupplyDepotId++}`, owner: ownerIso3, x, y };
+    this.supplyDepots.push(depot);
+    return { ok: true, depot };
+  }
+
+  _getSupplyNode(ownerIso3, id) {
+    if (String(id).startsWith('city:')) {
+      const city = this.cities?.cities.get(String(id).slice(5));
+      return city && this.getCityOwner(city) === ownerIso3
+        ? { id, owner: ownerIso3, x: city.x, y: city.y, city } : null;
+    }
+    const depot = this.supplyDepots.find((item) => item.id === id && item.owner === ownerIso3);
+    if (!depot) return null;
+    const country = this._countryAtWorld(depot.x, depot.y);
+    return country && (country.owner || country.iso3) === ownerIso3 ? depot : null;
+  }
+
+  getSupplyNodeAt(ownerIso3, x, y, radius = 180) {
+    let best = null;
+    let bestDistance = radius;
+    for (const city of this._getPlayerCitiesFast(ownerIso3)) {
+      const distance = Math.hypot(city.x - x, city.y - y);
+      if (distance < bestDistance) { best = { id: `city:${city.id}`, x: city.x, y: city.y }; bestDistance = distance; }
+    }
+    for (const depot of this.supplyDepots) {
+      if (depot.owner !== ownerIso3) continue;
+      const distance = Math.hypot(depot.x - x, depot.y - y);
+      if (distance < bestDistance && this._getSupplyNode(ownerIso3, depot.id)) { best = depot; bestDistance = distance; }
+    }
+    return best;
+  }
+
+  createSupplyLine(ownerIso3, fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return { ok: false, reason: 'invalid-endpoints' };
+    const from = this._getSupplyNode(ownerIso3, fromId);
+    const to = this._getSupplyNode(ownerIso3, toId);
+    if (!from || !to) return { ok: false, reason: 'invalid-endpoints' };
+    const distance = Math.hypot(from.x - to.x, from.y - to.y);
+    if (distance > 3200) return { ok: false, reason: 'too-far' };
+    const samples = Math.ceil(distance / 80);
+    for (let step = 1; step < samples; step++) {
+      const t = step / samples;
+      const country = this._countryAtWorld(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+      if (!country || (country.owner || country.iso3) !== ownerIso3) return { ok: false, reason: 'blocked-route' };
+    }
+    const exists = this.supplyLines.some((line) => line.owner === ownerIso3 &&
+      ((line.fromId === fromId && line.toId === toId) || (line.fromId === toId && line.toId === fromId)));
+    if (exists) return { ok: false, reason: 'already-connected' };
+    const cost = Math.ceil(distance / 100) * SUPPLY_LINE_COST_PER_100;
+    const state = this.getCountryState(ownerIso3);
+    if (!state || state.treasury < cost) return { ok: false, reason: 'no-treasury', cost };
+    state.treasury -= cost;
+    const line = { id: `sl${this.nextSupplyLineId++}`, owner: ownerIso3, fromId, toId };
+    this.supplyLines.push(line);
+    this._connectedSupplyCache.clear();
+    return { ok: true, line, cost };
+  }
+
+  _getConnectedDepotIds(ownerIso3) {
+    if (this._connectedSupplyCache.has(ownerIso3)) return this._connectedSupplyCache.get(ownerIso3);
+    const sources = new Set(this._getPlayerCitiesFast(ownerIso3).map((city) => `city:${city.id}`));
+    const connectedNodes = new Set(sources);
+    const connectedDepots = new Set();
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const line of this.supplyLines) {
+        const fromConnected = connectedNodes.has(line.fromId) && this._getSupplyNode(ownerIso3, line.fromId);
+        const toConnected = connectedNodes.has(line.toId) && this._getSupplyNode(ownerIso3, line.toId);
+        if (line.owner !== ownerIso3 || !fromConnected && !toConnected) continue;
+        const otherId = fromConnected ? line.toId : line.fromId;
+        if (!this._getSupplyNode(ownerIso3, otherId) || connectedNodes.has(otherId)) continue;
+        connectedNodes.add(otherId);
+        if (!String(otherId).startsWith('city:')) connectedDepots.add(otherId);
+        changed = true;
+      }
+    }
+    this._connectedSupplyCache.set(ownerIso3, connectedDepots);
+    return connectedDepots;
+  }
+
+  getUnitSupplyTarget(unit) {
+    const nearestCity = this._getNearestFriendlyCity(unit, 260);
+    let target = nearestCity
+      ? (nearestCity.dist < 130 ? 100 : nearestCity.dist < 260 ? 75 : 50)
+      : 0;
+    const connected = this._getConnectedDepotIds(unit.owner);
+    for (const depot of this.supplyDepots) {
+      if (depot.owner !== unit.owner || !connected.has(depot.id)) continue;
+      const distance = Math.hypot(depot.x - unit.x, depot.y - unit.y);
+      if (distance <= 330) target = Math.max(target, Math.round(clamp(100 - distance * 0.2, 35, 100)));
+    }
+    return target;
+  }
+
+  getLogisticsSupplyRatio(ownerIso3, targetIso3) {
+    const connected = this._getConnectedDepotIds(ownerIso3);
+    if (!connected.size) return null;
+    const target = this.countries.countries.get(targetIso3);
+    if (!target?.centroid) return null;
+    let nearest = Infinity;
+    for (const depot of this.supplyDepots) {
+      if (depot.owner !== ownerIso3 || !connected.has(depot.id)) continue;
+      nearest = Math.min(nearest, Math.hypot(depot.x - target.centroid.x, depot.y - target.centroid.y));
+    }
+    return Number.isFinite(nearest) ? clamp(1 - nearest / 3600, 0.15, 1) : null;
+  }
+
+  invalidateSupplyNetwork() {
+    this._connectedSupplyCache.clear();
+  }
+
+  _drawSupplyNetwork(ctx, ownerIso3) {
+    if (!ownerIso3) return;
+    const resolve = (id) => {
+      if (String(id).startsWith('city:')) {
+        const city = this.cities?.cities.get(String(id).slice(5));
+        return city && this.getCityOwner(city) === ownerIso3 ? city : null;
+      }
+      return this._getSupplyNode(ownerIso3, id);
+    };
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const line of this.supplyLines) {
+      if (line.owner !== ownerIso3) continue;
+      const from = resolve(line.fromId), to = resolve(line.toId);
+      if (!from || !to) continue;
+      ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)'; ctx.lineWidth = 4 / this.map.zoom;
+      ctx.setLineDash([12 / this.map.zoom, 7 / this.map.zoom]); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    for (const depot of this.supplyDepots) {
+      if (depot.owner !== ownerIso3) continue;
+      ctx.beginPath(); ctx.arc(depot.x, depot.y, 8 / this.map.zoom, 0, Math.PI * 2);
+      ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#fff7ed'; ctx.lineWidth = 2 / this.map.zoom;
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#422006'; ctx.font = `${10 / this.map.zoom}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('С', depot.x, depot.y);
+    }
+    ctx.restore();
   }
 
   getCountryCities(iso3) {
@@ -676,6 +843,14 @@ export class ArmyManager {
     if (isPaused || !dt || hoursPerSecond <= 0) return;
     const hoursDelta = Math.min(dt, 0.1) * hoursPerSecond;
 
+    // Обновляем оккупацию чаще, чем раз в игровой час, чтобы граница
+    // следовала за движущимися бригадами плавно.
+    this._occupationUpdateTimer += Math.min(dt, 0.1);
+    if (this._occupationUpdateTimer >= 0.25) {
+      this._occupationUpdateTimer %= 0.25;
+      this._processOccupation();
+    }
+
     for (const unit of this.units) {
       const spec = UNIT_TYPES[unit.type] || UNIT_TYPES.infantry;
       unit.targetRepathCooldown = Math.max(0, (unit.targetRepathCooldown || 0) - Math.min(dt, 0.1));
@@ -718,7 +893,8 @@ export class ArmyManager {
         continue;
       }
 
-      const step = spec.speed * (0.45 + 0.55 * (unit.supply / 100)) * hoursDelta;
+      const terrain = getTerrainAt(this.map, unit.x, unit.y);
+      const step = spec.speed * terrain.speed * (0.35 + 0.65 * (unit.supply / 100)) * hoursDelta;
       const moveLen = Math.min(step, dist);
       const nextX = clamp(unit.x + (dx / dist) * moveLen, 0, this.map.width);
       const nextY = clamp(unit.y + (dy / dist) * moveLen, 0, this.map.height);
@@ -763,6 +939,7 @@ export class ArmyManager {
   }
 
   advanceHour() {
+    this._connectedSupplyCache.clear();
     for (const unit of this.units) {
       unit.inCombat = false;
     }
@@ -887,10 +1064,9 @@ export class ArmyManager {
 
     // 4. Снабжение и пополнение
     for (const unit of this.units) {
-      const nearest = this._getNearestFriendlyCity(unit, 260);
-      const dist = nearest ? nearest.dist : Infinity;
-      const targetSupply = dist < 130 ? 100 : dist < 260 ? 75 : 50;
-      unit.supply = clamp(unit.supply + Math.sign(targetSupply - unit.supply) * 10, 25, 100);
+      const targetSupply = Math.round(this.getUnitSupplyTarget(unit) * getTerrainAt(this.map, unit.x, unit.y).supply);
+      unit.supply = clamp(unit.supply + Math.sign(targetSupply - unit.supply) * 10, 0, 100);
+      if (unit.supply < 20) unit.men = Math.max(0, unit.men - 0.08);
 
       if (!unit.inCombat) {
         const orgRegen = unit.order === 'hold' ? 6 : 3;
@@ -907,7 +1083,6 @@ export class ArmyManager {
     }
 
     // 5. Захват вражеской территории (сетка) и городов
-    this._processOccupation();
     this._processCityCaptures();
   }
 
@@ -926,7 +1101,10 @@ export class ArmyManager {
 
     const orgFactor = 0.35 + 0.65 * (unit.organization / 100);
     const expFactor = 1 + (unit.experience / 100) * 0.35;
-    const supplyFactor = 0.5 + 0.5 * (unit.supply / 100);
+    const terrain = getTerrainAt(this.map, unit.x, unit.y);
+    if (isDefending) baseRole *= terrain.defense;
+    else baseRole *= Math.sqrt(terrain.speed);
+    const combatSupplyFactor = 0.25 + 0.75 * (unit.supply / 100);
     const moraleFactor = state ? 0.75 + (state.support || 50) / 200 : 1;
     const fortification = isDefending && unit.owner
       ? this.fortifications.find((fort) => fort.owner === unit.owner &&
@@ -936,7 +1114,7 @@ export class ArmyManager {
     const fortFactor = fortification ? 1 + fortification.defenseBonus * fortification.level : 1;
     const deficitFactor = state && state.treasury <= 0 ? 0.8 : 1;
     const flankPenalty = 1 / (1 + Math.max(0, flankCount - 1) * 0.25);
-    return Math.max(0.5, unit.men * baseRole * orgFactor * expFactor * supplyFactor * moraleFactor * fortFactor * deficitFactor * flankPenalty);
+    return Math.max(0.5, unit.men * baseRole * orgFactor * expFactor * combatSupplyFactor * moraleFactor * fortFactor * deficitFactor * flankPenalty);
   }
 
   _createVisionSprite() {
@@ -1220,7 +1398,7 @@ export class ArmyManager {
     for (let s = 1; s < steps; s++) {
       const px = startX + ((endX - startX) * s) / steps;
       const py = startY + ((endY - startY) * s) / steps;
-      if (!this._canUnitEnterWorld(ownerIso3, px, py)) {
+      if (!this._canUnitEnterWorld(ownerIso3, px, py) || getTerrainAt(this.map, px, py).speed < 0.8) {
         straightClear = false;
         break;
       }
@@ -1312,7 +1490,8 @@ export class ArmyManager {
         if (dx !== 0 && dy !== 0 &&
             (!canEnterCell(current.gx + dx, current.gy) || !canEnterCell(current.gx, current.gy + dy))) continue;
 
-        const tentativeG = curG + cost;
+        const terrain = getTerrainAt(this.map, (nx + 0.5) * CELL_SIZE, (ny + 0.5) * CELL_SIZE);
+        const tentativeG = curG + cost / terrain.speed;
         if (tentativeG < (gScore.get(nKey) ?? Infinity)) {
           cameFrom.set(nKey, current.key);
           gScore.set(nKey, tentativeG);
@@ -1426,6 +1605,24 @@ export class ArmyManager {
       }
     }
     if (removed) this._occDirty = true;
+  }
+
+  clearPeaceOccupation(aggressor, defeated, territories = []) {
+    const belligerents = new Set([aggressor, defeated].filter(Boolean));
+    const peaceTerritories = new Set([...territories, defeated].filter(Boolean));
+    let removed = false;
+    for (const [key, cell] of this.occupiedCells) {
+      const belongsToPeace = peaceTerritories.has(cell.targetIso3) ||
+        (belligerents.has(cell.owner) && belligerents.has(cell.targetIso3));
+      if (belongsToPeace) {
+        this.occupiedCells.delete(key);
+        removed = true;
+      }
+    }
+    if (removed) {
+      this._occDirty = true;
+      this._occPathCache.clear();
+    }
   }
 
   clearPeaceOrders(aggressor, defeated, territories = []) {
@@ -1699,6 +1896,7 @@ export class ArmyManager {
 
     // 0. Эффект захвата территории (сетка оккупации и линия фронта)
     this._drawOccupation(ctx, playerIso3, scale);
+    if (this.mapMode === 'supply') this._drawSupplyNetwork(ctx, playerIso3);
 
     // 0.25. Укреплённые зоны дают бонус стоящим в них обороняющимся дивизиям.
     for (const fort of this.fortifications) {
@@ -1887,7 +2085,10 @@ export class ArmyManager {
     }
 
     // 2. Значки подразделений (упрощённые тактические маркеры НАТО)
-    const w = clamp(24 * scale, 10 * scale, 30 * scale);
+    // На обзорном масштабе маркеры уменьшаются вместе с картой, но не
+    // становятся мельче примерно 10 экранных пикселей.
+    const unitScale = scale * clamp(zoom / 0.5, 0.4, 1);
+    const w = 24 * unitScale;
     const h = w * 0.68;
 
     for (const unit of this.units) {
@@ -1907,27 +2108,35 @@ export class ArmyManager {
       // Подсветка выделения
       if (isSelected) {
         ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 2.6 * scale;
-        ctx.strokeRect(x - 3 * scale, y - 3 * scale, w + 6 * scale, h + 6 * scale);
+        ctx.lineWidth = 2.6 * unitScale;
+        ctx.strokeRect(x - 3 * unitScale, y - 3 * unitScale, w + 6 * unitScale, h + 6 * unitScale);
       }
 
       // Фон карточки
       ctx.fillStyle = isPlayer ? '#1d4ed8' : isEnemy ? '#b91c1c' : '#475569';
       ctx.strokeStyle = unit.inCombat ? '#fbbf24' : '#0f172a';
-      ctx.lineWidth = (unit.inCombat ? 2.2 : 1.4) * scale;
+      ctx.lineWidth = (unit.inCombat ? 2.2 : 1.4) * unitScale;
       ctx.fillRect(x, y, w, h);
       ctx.strokeRect(x, y, w, h);
+      if (this.mapMode === 'supply') {
+        const supplyHue = Math.round(clamp(unit.supply, 0, 100) * 1.2);
+        ctx.beginPath();
+        ctx.arc(ux, uy, w * 0.78, 0, Math.PI * 2);
+        ctx.strokeStyle = `hsl(${supplyHue}, 85%, 55%)`;
+        ctx.lineWidth = 3.5 * unitScale;
+        ctx.stroke();
+      }
 
       // Знак рода войск
       ctx.strokeStyle = 'rgba(255,255,255,0.92)';
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.lineWidth = 1.2 * scale;
+      ctx.lineWidth = 1.2 * unitScale;
       if (unit.type === 'infantry' || unit.type === 'mechanized') {
         ctx.beginPath();
-        ctx.moveTo(x + 2 * scale, y + 2 * scale);
-        ctx.lineTo(x + w - 2 * scale, y + h - 2 * scale);
-        ctx.moveTo(x + w - 2 * scale, y + 2 * scale);
-        ctx.lineTo(x + 2 * scale, y + h - 2 * scale);
+        ctx.moveTo(x + 2 * unitScale, y + 2 * unitScale);
+        ctx.lineTo(x + w - 2 * unitScale, y + h - 2 * unitScale);
+        ctx.moveTo(x + w - 2 * unitScale, y + 2 * unitScale);
+        ctx.lineTo(x + 2 * unitScale, y + h - 2 * unitScale);
         ctx.stroke();
         if (unit.type === 'mechanized') {
           ctx.beginPath();
@@ -1943,25 +2152,25 @@ export class ArmyManager {
       // Полоска численности (зелёная) и организации (голубая)
       const menRatio = clamp(unit.men / Math.max(1, unit.maxMen), 0, 1);
       const orgRatio = clamp(unit.organization / 100, 0, 1);
-      const barH = 2.6 * scale;
+      const barH = 2.6 * unitScale;
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fillRect(x, y + h + 1.5 * scale, w, barH * 2 + 1 * scale);
+      ctx.fillRect(x, y + h + 1.5 * unitScale, w, barH * 2 + 1 * unitScale);
       ctx.fillStyle = '#22c55e';
-      ctx.fillRect(x, y + h + 1.5 * scale, w * menRatio, barH);
+      ctx.fillRect(x, y + h + 1.5 * unitScale, w * menRatio, barH);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(x, y + h + 2.5 * scale + barH, w * orgRatio, barH);
+      ctx.fillRect(x, y + h + 2.5 * unitScale + barH, w * orgRatio, barH);
 
       // Подпись численности при приближении
-      if (zoom >= 0.28) {
-        ctx.font = `600 ${10 * scale}px "Unbounded", sans-serif`;
+      if (zoom >= 0.5) {
+        ctx.font = `600 ${10 * unitScale}px "Unbounded", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        ctx.lineWidth = 2.5 * scale;
+        ctx.lineWidth = 2.5 * unitScale;
         const label = `${Math.round(unit.men)}`;
-        ctx.strokeText(label, ux, y - 2 * scale);
-        ctx.fillText(label, ux, y - 2 * scale);
+        ctx.strokeText(label, ux, y - 2 * unitScale);
+        ctx.fillText(label, ux, y - 2 * unitScale);
       }
       ctx.restore();
     }
@@ -2005,6 +2214,10 @@ export class ArmyManager {
       occupiedCells: [...this.occupiedCells.entries()],
       fortifications: this.fortifications,
       nextFortificationId: this.nextFortificationId,
+      supplyDepots: this.supplyDepots,
+      supplyLines: this.supplyLines,
+      nextSupplyDepotId: this.nextSupplyDepotId,
+      nextSupplyLineId: this.nextSupplyLineId,
     };
   }
 
@@ -2025,6 +2238,15 @@ export class ArmyManager {
     this.nextFortificationId = Number.isFinite(saved.nextFortificationId)
       ? saved.nextFortificationId
       : this.fortifications.reduce((next, fort) => Math.max(next, (fort.id || 0) + 1), 1);
+    this.supplyDepots = Array.isArray(saved.supplyDepots)
+      ? saved.supplyDepots.filter((depot) => depot && typeof depot.id === 'string' && depot.owner && Number.isFinite(depot.x) && Number.isFinite(depot.y))
+      : [];
+    this.supplyLines = Array.isArray(saved.supplyLines)
+      ? saved.supplyLines.filter((line) => line && typeof line.id === 'string' && line.owner && line.fromId && line.toId)
+      : [];
+    this.nextSupplyDepotId = Number.isFinite(saved.nextSupplyDepotId) ? saved.nextSupplyDepotId : this.supplyDepots.length + 1;
+    this.nextSupplyLineId = Number.isFinite(saved.nextSupplyLineId) ? saved.nextSupplyLineId : this.supplyLines.length + 1;
+    this._connectedSupplyCache.clear();
     if (Array.isArray(saved.cityControl)) {
       this.cityControl = new Map(saved.cityControl);
     }

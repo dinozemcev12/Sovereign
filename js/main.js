@@ -9,6 +9,7 @@ import { Game } from './game.js';
 import { Timeline } from './timeline.js';
 import { Warfare } from './warfare.js';
 import { ArmyManager, UNIT_TYPES, FORTIFICATION_COST } from './army.js';
+import { drawTerrain } from './terrain.js';
 import { DiplomacyManager } from './diplomacy.js';
 import {
   ECONOMY_LAWS,
@@ -50,6 +51,7 @@ import {
 } from './state.js';
 
 const canvas = document.getElementById('game');
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const loader = document.getElementById('loader');
 const mapTooltip = document.getElementById('tooltip');
 
@@ -69,10 +71,12 @@ let warfare;
 let army;
 const diplomacy = new DiplomacyManager();
 let activeMapMode = 'political';
+const supplyAverageCache = new Map();
 let armyBoxSelect = null;
 let armyBoxActive = false;
 let armyCommandMode = null;
 let armyCommandActive = false;
+let pendingSupplyLineStartId = null;
 let suppressArmyClick = false;
 let lastPointerShift = false;
 let gameSaveTimer = null;
@@ -94,6 +98,7 @@ const game = new Game(canvas, {
   disableMapDrag: () => peaceSelectionMode || armyBoxActive || armyCommandMode !== null,
   territorialClaims: () => warfare.territorialClaims,
   onTerritoriesDraw: (ctx) => game.countries.drawTerritorialClaims(ctx, warfare.territorialClaims),
+  onTerrainDraw: (ctx) => { if (activeMapMode === 'terrain') drawTerrain(game.map, game.countries, ctx); },
   onOverlayDraw: (ctx) => {
     drawPeaceDraft(ctx);
     if (army && timeline) {
@@ -197,6 +202,7 @@ const game = new Game(canvas, {
 
 warfare = new Warfare(game.countries, getCountryState);
 army = new ArmyManager(game.map, game.countries, game.cities, warfare, getCountryState);
+warfare.logisticsProvider = (ownerIso3, targetIso3) => army.getLogisticsSupplyRatio(ownerIso3, targetIso3);
 
 function peaceWorldPoint(event) {
   const rect = canvas.getBoundingClientRect();
@@ -418,9 +424,7 @@ document.getElementById('peace-finish-button').addEventListener('click', () => {
   warfare.completeConference(id);
   if (army) {
     army.clearPeaceOrders(aggressor, defeated, territories);
-    for (const t of territories) army.clearWarOccupation(aggressor, t);
-    army.clearWarOccupation(aggressor, defeated);
-    army._occDirty = true;
+    army.clearPeaceOccupation(aggressor, defeated, territories);
     army._cityControlVersion++;
     army.cityControl.clear();
   }
@@ -527,6 +531,8 @@ const i18n = {
       'map-mode-physical': 'Физ.',
       'map-mode-diplomatic': 'Диплом.',
       'map-mode-economy': 'Экон.',
+      'map-mode-supply': 'Снабж.',
+      'map-mode-terrain': 'Рельеф',
       language: 'Язык',
       version: 'v0.1.0',
       back: 'Назад',
@@ -587,6 +593,8 @@ const i18n = {
       'map-mode-physical': 'Physical',
       'map-mode-diplomatic': 'Diplomatic',
       'map-mode-economy': 'Economy',
+      'map-mode-supply': 'Supply',
+      'map-mode-terrain': 'Terrain',
       language: 'Language',
       version: 'v0.1.0',
       back: 'Back',
@@ -2152,8 +2160,10 @@ function handleTimeChange(date) {
   // Часовой цикл: только полит. очки (стабильность/поддержка/призывники не тикают)
   for (let h = 0; h < hoursPassed; h++) {
     for (const iso3 of countryIds) runHourlyCycle(iso3);
+    army.invalidateSupplyNetwork();
     warfare.advanceHour();
     army.advanceHour();
+    supplyAverageCache.clear();
   }
   openPendingPeaceConference();
 
@@ -2285,6 +2295,13 @@ function updateArmyPanel() {
     const count = army.fortifications.filter((fort) => fort.owner === playerCountryIso3).length;
     fortSummary.textContent = `Укреплённых областей: ${count} · +25% к защите стоящих в них войск`;
   }
+  const supplySummary = document.getElementById('supply-summary');
+  if (supplySummary) {
+    const depots = army.supplyDepots.filter((depot) => depot.owner === playerCountryIso3);
+    const lines = army.supplyLines.filter((line) => line.owner === playerCountryIso3);
+    const connected = army._getConnectedDepotIds(playerCountryIso3).size;
+    supplySummary.textContent = `Пунктов: ${depots.length} · Линий: ${lines.length} · Подключено: ${connected}`;
+  }
 
   const selBox = document.getElementById('army-selection-box');
   const selInfo = document.getElementById('army-selection-info');
@@ -2355,6 +2372,7 @@ function updateArmyPanel() {
 
 function setArmyCommandMode(mode) {
   armyCommandMode = armyCommandMode === mode ? null : mode;
+  if (armyCommandMode !== 'supply-line') pendingSupplyLineStartId = null;
   armyCommandActive = false;
   army.commandDraft = null;
   canvas.classList.toggle('army-command-active', Boolean(armyCommandMode));
@@ -2362,6 +2380,8 @@ function setArmyCommandMode(mode) {
   document.getElementById('group-order-attack')?.classList.toggle('active', armyCommandMode === 'attack');
   document.getElementById('group-order-border')?.classList.toggle('active', armyCommandMode === 'border');
   document.getElementById('build-fortifications')?.classList.toggle('active', armyCommandMode === 'fortify');
+  document.getElementById('build-supply-depot')?.classList.toggle('active', armyCommandMode === 'supply-depot');
+  document.getElementById('build-supply-line')?.classList.toggle('active', armyCommandMode === 'supply-line');
   const hint = document.getElementById('army-group-hint');
   if (hint) hint.textContent = armyCommandMode === 'defend'
     ? 'Перетащите мышь по карте, чтобы задать область обороны.'
@@ -2373,8 +2393,23 @@ function setArmyCommandMode(mode) {
   const armyHint = document.getElementById('army-hint');
   if (armyHint) armyHint.textContent = armyCommandMode === 'fortify'
     ? 'Перетащите мышь по своей территории, чтобы построить укреплённую область.'
+    : armyCommandMode === 'supply-depot'
+      ? 'Нажмите на свою территорию, чтобы поставить пункт снабжения.'
+      : armyCommandMode === 'supply-line'
+        ? 'Нажмите на город или пункт снабжения, затем на второй узел.'
     : 'ЛКМ — выбрать (Shift+ЛКМ — рамка) • ПКМ по карте/врагу — приказ';
 }
+
+document.getElementById('build-supply-depot')?.addEventListener('click', () => {
+  if (!playerCountryIso3) return;
+  setArmyCommandMode('supply-depot');
+  if (armyCommandMode) showNotification('Нажмите на свою территорию, чтобы разместить пункт снабжения · $12M.');
+});
+document.getElementById('build-supply-line')?.addEventListener('click', () => {
+  if (!playerCountryIso3) return;
+  setArmyCommandMode('supply-line');
+  if (armyCommandMode) showNotification('Выберите на карте два своих города или пункта снабжения.');
+});
 
 function notifyFortificationResult(result) {
   if (result.ok) {
@@ -2411,6 +2446,7 @@ function handleRecruit(type) {
     return;
   }
   army.selectUnit(result.unit.id, false);
+  supplyAverageCache.clear();
   updateTopPanel(selectedCountry);
   updateArmyPanel();
 }
@@ -2458,7 +2494,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button === 0 && armyCommandMode && armyCommandMode !== 'border' && playerCountryIso3 && !peaceSelectionMode && !isCountrySelectionMode) {
     const pt = peaceWorldPoint(e);
     armyCommandActive = true;
-    army.commandDraft = armyCommandMode === 'defend' || armyCommandMode === 'fortify'
+    army.commandDraft = ['supply-depot', 'supply-line'].includes(armyCommandMode) ? null
+      : armyCommandMode === 'defend' || armyCommandMode === 'fortify'
       ? { type: armyCommandMode === 'fortify' ? 'fortification' : 'defend', points: [{ x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }] }
       : { type: 'attack', points: [{ x: pt.x, y: pt.y }, { x: pt.x, y: pt.y }] };
     canvas.setPointerCapture?.(e.pointerId);
@@ -2491,7 +2528,45 @@ canvas.addEventListener('pointermove', (e) => {
   armyBoxSelect.y2 = pt.y;
 });
 
-window.addEventListener('pointerup', () => {
+window.addEventListener('pointerup', (event) => {
+  if (armyCommandActive && ['supply-depot', 'supply-line'].includes(armyCommandMode)) {
+    const mode = armyCommandMode;
+    armyCommandActive = false;
+    const pt = peaceWorldPoint(event);
+    if (mode === 'supply-depot') {
+      const result = army.buildSupplyDepot(playerCountryIso3, pt.x, pt.y);
+      const message = result.ok ? 'Пункт снабжения построен.'
+        : result.reason === 'no-treasury' ? 'Не хватает средств: пункт стоит $12M.'
+          : result.reason === 'too-close' ? 'Рядом уже есть пункт снабжения.'
+            : 'Пункт можно строить только на своей территории.';
+      showNotification(message, !result.ok);
+      if (result.ok) { updateTopPanel(selectedCountry); scheduleGameSave(); }
+      setArmyCommandMode(null);
+    } else {
+      const node = army.getSupplyNodeAt(playerCountryIso3, pt.x, pt.y);
+      if (!node) {
+        showNotification('Нажмите рядом со своим городом или пунктом снабжения.', true);
+      } else if (!pendingSupplyLineStartId) {
+        pendingSupplyLineStartId = node.id;
+        showNotification('Теперь выберите второй узел сети снабжения.');
+      } else {
+        const result = army.createSupplyLine(playerCountryIso3, pendingSupplyLineStartId, node.id);
+        const message = result.ok ? 'Линия снабжения подключена.'
+          : result.reason === 'too-far' ? 'Узлы слишком далеко друг от друга.'
+            : result.reason === 'blocked-route' ? 'Маршрут должен проходить по вашей территории.'
+              : result.reason === 'already-connected' ? 'Эти узлы уже соединены.'
+                : result.reason === 'no-treasury' ? `Не хватает средств: линия стоит ${formatMoney(result.cost)}.`
+                  : 'Выберите два разных узла снабжения.';
+        showNotification(message, !result.ok);
+        if (result.ok) { setArmyCommandMode(null); updateTopPanel(selectedCountry); scheduleGameSave(); }
+      }
+    }
+    army.commandDraft = null;
+    updateArmyPanel();
+    suppressArmyClick = true;
+    setTimeout(() => { suppressArmyClick = false; }, 0);
+    return;
+  }
   if (armyCommandActive && army.commandDraft) {
     const draft = army.commandDraft;
     const distance = Math.hypot(draft.points[2]?.x - draft.points[0].x || draft.points[1].x - draft.points[0].x,
@@ -2584,6 +2659,17 @@ function getCountryPopulation(iso3) {
 }
 
 function getMapModeColor(iso3, mode) {
+  if (mode === 'supply') {
+    let supply = supplyAverageCache.get(iso3);
+    if (supply === undefined) {
+      const units = army?.units.filter((unit) => unit.owner === iso3) || [];
+      supply = units.length ? units.reduce((sum, unit) => sum + unit.supply, 0) / units.length : 55;
+      supplyAverageCache.set(iso3, supply);
+    }
+    const hue = Math.round(clamp(supply, 0, 100) * 1.2);
+    return `hsl(${hue}, 68%, 38%)`;
+  }
+  if (mode === 'terrain') return 'hsl(150, 20%, 32%)';
   if (mode === 'diplomatic') {
     const refIso = foreignCountry?.iso3 || playerCountryIso3;
     if (!refIso) return 'hsl(215, 14%, 38%)';
@@ -2638,6 +2724,11 @@ function getMapModeTooltip(country) {
     const popStr = pop > 0 ? `${(pop / 1_000_000).toFixed(1)}M` : '—';
     return `${baseName} · ${formatMoney(income)}/д · ${popStr} чел.`;
   }
+  if (activeMapMode === 'supply') {
+    const units = army?.units.filter((unit) => unit.owner === ownerIso) || [];
+    const average = units.length ? Math.round(units.reduce((sum, unit) => sum + unit.supply, 0) / units.length) : 55;
+    return `${baseName} · ${i18n.lang === 'en' ? 'average supply' : 'среднее снабжение'}: ${average}%`;
+  }
   return baseName;
 }
 
@@ -2659,6 +2750,21 @@ function updateMapModeLegend() {
       `<span><i class="legend-dot" style="background:hsl(75,73%,41%)"></i>${en ? 'Mid' : 'Сред.'}</span>`,
       `<span><i class="legend-dot" style="background:hsl(136,78%,48%)"></i>${en ? 'High' : 'Высок.'}</span>`,
     ].join('');
+  } else if (activeMapMode === 'supply') {
+    mapModeLegend.classList.remove('hidden');
+    mapModeLegend.innerHTML = [
+      `<span><i class="legend-dot" style="background:#d94d4d"></i>${en ? 'Low' : 'Низкое'}</span>`,
+      `<span><i class="legend-dot" style="background:#e6bd42"></i>${en ? 'Medium' : 'Среднее'}</span>`,
+      `<span><i class="legend-dot" style="background:#42bf78"></i>${en ? 'Good' : 'Хорошее'}</span>`,
+      `<span><i class="legend-dot" style="background:#38bdf8"></i>${en ? 'Route' : 'Линия'}</span>`,
+    ].join('');
+  } else if (activeMapMode === 'terrain') {
+    mapModeLegend.classList.remove('hidden');
+    mapModeLegend.innerHTML = [
+      `<span><i class="legend-dot" style="background:#63a053"></i>${en ? 'Plains' : 'Равнины'}</span>`,
+      `<span><i class="legend-dot" style="background:#c99d4d"></i>${en ? 'Hills' : 'Холмы'}</span>`,
+      `<span><i class="legend-dot" style="background:#b06748"></i>${en ? 'Mountains' : 'Горы'}</span>`,
+    ].join('');
   } else {
     mapModeLegend.classList.add('hidden');
     mapModeLegend.innerHTML = '';
@@ -2666,8 +2772,9 @@ function updateMapModeLegend() {
 }
 
 function setMapMode(mode) {
-  const valid = ['political', 'physical', 'diplomatic', 'economy'];
+  const valid = ['political', 'physical', 'diplomatic', 'economy', 'supply', 'terrain'];
   activeMapMode = valid.includes(mode) ? mode : 'political';
+  if (army) army.mapMode = activeMapMode;
   game.countries.setMapMode(activeMapMode, getMapModeColor);
   for (const btn of mapModeButtons) {
     btn.classList.toggle('active', btn.dataset.mapMode === activeMapMode);
@@ -2685,6 +2792,8 @@ document.addEventListener('keydown', (event) => {
   else if (event.key === 'F2') { event.preventDefault(); setMapMode('physical'); }
   else if (event.key === 'F3') { event.preventDefault(); setMapMode('diplomatic'); }
   else if (event.key === 'F4') { event.preventDefault(); setMapMode('economy'); }
+  else if (event.key === 'F5') { event.preventDefault(); setMapMode('supply'); }
+  else if (event.key === 'F6') { event.preventDefault(); setMapMode('terrain'); }
 });
 
 // ---------- Экономика, ресурсы и строительство ----------

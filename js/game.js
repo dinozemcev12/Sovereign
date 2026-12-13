@@ -184,6 +184,7 @@ export class Game {
     const claims = this.options.territorialClaims?.() || [];
     this.options.onTerritoriesDraw?.(ctx);
     this.countries.drawPoliticalBorders(ctx, claims);
+    this.options.onTerrainDraw?.(ctx);
     this.countries.drawLabels(ctx, claims);
     this.cities.draw(ctx);
     this.options.onOverlayDraw?.(ctx);
