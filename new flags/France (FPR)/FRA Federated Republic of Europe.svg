@@ -1,0 +1,643 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   version="1.1"
+   id="svg1"
+   width="1280"
+   height="853"
+   viewBox="0 0 1280 853"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <g
+     id="g1"
+     style="display:inline">
+    <rect
+       style="display:inline;fill:#bc0000;fill-opacity:1;stroke-width:37.731;stroke-linecap:square;stroke-miterlimit:10;paint-order:markers stroke fill"
+       id="rect85"
+       width="1280"
+       height="853"
+       x="-8.0069351"
+       y="4.7294893"
+       transform="translate(8.0069349,-4.7294893)" />
+    <g
+       id="g9"
+       transform="translate(8.0069349,-4.7294893)"
+       style="display:inline">
+      <path
+         fill="#fecd01"
+         d="m 607.85655,173.89738 48.29402,0.025 c 0.46427,9.633 0.78047,20.02921 1.073,30.58 12.12803,2.14622 32.00207,6.11829 45.619,8.838 4.23811,-7.81958 10.58,-20.02171 14.445,-26.96 12.912,5.246 30.04229,12.89894 43.194,18.8 -4.01405,9.43379 -8.21332,19.422 -11.62,27.664 10.515,7.285 22.174,15.478 32.655,22.543 3.3018,-2.43141 20.41642,-16.44499 24.843,-20.068 4.26973,4.55043 28.06557,29.37145 32.963,34.453 -6.50089,6.58328 -14.88953,14.90021 -22.163,22.016 7.26711,10.38951 14.1635,20.91457 21.448,31.724 6.676,-2.449 23.53949,-7.62069 29.775,-9.545 4.29656,10.39457 12.01574,29.93398 17.031,42.77 -9.07635,4.21569 -18.56716,8.75813 -28.192,13.571 1.27737,5.77197 6.51174,28.64873 7.034,30.811 3.59869,0.21478 24.15278,1.78648 31.728,2.39 0.0897,14.33225 0.0419,43.90227 0.0401,45.35277 -4e-5,0.0353 -0.006,0.0533 -0.009,0.0538 -0.36313,0.0596 -27.15313,4.39977 -31.335,5.0004 -1.56,12.489 -4.474,25.1925 -7.16,37.317 14.09976,7.44177 16.89089,8.86105 27.822,14.353 -5.475,12.889 -12.186,30.495 -16.749,42.945 -7.771,-2.49 -23.04,-7.309 -30.097,-9.666 -8.631,13.2195 -13.026,19.747 -21.418,31.63 7.0395,7.33 15.5355,15.865 22.237,22.191 -4.876,4.6955 -28.877,30.064 -32.904,34.346 -3.937,-4.041 -19.8845,-16.715 -23.609,-19.685 -3.626,2.267 -29.337,18.99 -33.806,22.146 3.1975,8.9475 7.216,18.51 11.492,27.757 -11.191,5.1935 -32.899,14.4665 -43.34,18.708 -2.974,-5.175 -11.216,-20.555 -14.39,-27.021 -11.0075,2.834 -38.093,7.6245 -45.553,8.889 -0.5055,10.2515 -0.7405,19.143 -1.045,29.323 l -0.209,0.698 c -3.567,0.107 -42.58502,0.599 -48.09702,0.591 -0.268,-10.17 -0.4885,-20.0885 -0.924,-30.598 -14.5245,-2.361 -31.5135,-5.864 -45.662,-8.769 -4.07692,8.10049 -9.89383,19.66702 -13.898,27.19 -12.40492,-5.24337 -31.23286,-13.56616 -43.673,-19.112 4.83742,-11.08253 7.49627,-17.7471 11.381,-27.668 -4.765,-3.567 -9.842,-6.567 -14.732,-9.977 -5.986,-4.175 -11.694,-8.738 -17.918,-12.54 -3.31789,2.58487 -20.91671,16.85895 -24.714,20.07 -4.24477,-4.64663 -27.91958,-29.37184 -32.818,-34.379 6.37797,-6.60337 14.46582,-14.59008 22.264,-22.2 -1.161,-1.667 -2.464,-3.231 -3.724,-4.823 -5.98624,-8.60294 -12.222,-17.689 -17.938,-26.776 -6.70689,2.25006 -19.71218,6.36326 -29.875,9.62 -5.13411,-12.94763 -11.74052,-29.35421 -16.917,-42.896 8.91686,-4.04679 19.51904,-9.32738 28.081,-13.479 -1.92358,-9.43297 -5.15424,-28.10097 -7.48,-38.101 -12.3715,-1.93749 -19.36546,-2.88233 -31.10357,-4.75 -0.10321,-3.34669 0.0621,-39.501 -0.18943,-45.811 8.6147,-0.72095 27.13227,-2.99445 32.47,-3.769 1.80119,-8.40462 4.48057,-21.13046 6.409,-29.311 -8.566,-4.574 -21.346,-9.732 -28.106,-13.636 5.47931,-12.957 12.58846,-31.52895 16.656,-42.861 7.28179,2.2177 22.959,7.249 30.077,9.686 11.58579,-17.49917 16.15548,-24.17253 21.393,-31.824 -7.14479,-7.363 -14.117,-14.62 -22.004,-22.114 5.444,-4.911 28.46805,-29.50916 32.733,-34.287 5.09663,4.727 18.53611,15.932 22.909,19.332 3.21927,-2.02917 30.702,-19.035 34.599,-21.669 -2.74918,-7.74943 -7.64954,-19.07149 -11.541,-27.743 8.29826,-3.616 33.199,-14.63 43.648,-19.11 3.54974,6.60397 10.37,19.676 14.09,27.139 14.62824,-3.11618 31.65163,-6.19493 45.542,-8.818 0.55845,-10.13376 0.82884,-20.07861 0.968,-30.557 z"
+         id="path2"
+         style="display:inline" />
+      <path
+         fill="#be0000"
+         d="m 614.92755,237.43438 c 108.78002,-8.113 203.51302,73.549 211.50402,182.323 7.99,108.773 -73.792,203.399 -182.59102,211.264 -108.623,7.853 -203.077,-73.756 -211.055,-182.355 -7.977,-108.598 73.536,-203.131 182.142,-211.232 z"
+         id="path3"
+         style="display:inline;fill:#bc0000;fill-opacity:1" />
+    </g>
+    <path
+       fill="#fecd01"
+       d="m 590.47072,280.04751 c 18.8856,0.13414 39.825,0.232 59.064,0.253 l 105.656,0.116 c -2.88505,10.293 -8.02195,26.02 -11.301,36.206 -43.86134,-0.2682 -84.164,-0.335 -126.212,-0.746 -7.02124,20.16291 -13.33705,37.99177 -20.609,58.666 5.22753,0.0492 74.80018,-0.95294 129.286,29.552 17.758,9.942 32.815,25.43 33.875,46.625 1.264,25.247 -10.185,41.694 -25.872,59.395 13.529,3.667 33.569,8.28 34.773,25.515 -0.0216,6.57002 -1.30442,9.40103 -5.63586,12.88581 -2.07281,1.66764 -4.40212,2.64086 -6.79515,3.23363 -2.71853,0.6734 -5.58703,0.76877 -8.55375,0.44981 -2.41782,-0.25995 -4.94396,-0.65884 -7.42115,-1.51687 -17.0503,-5.90575 -32.17315,-11.38173 -39.06509,-14.01838 -4.036,2.419 -8.103,4.786 -12.199,7.102 -42.096,23.53 -93.432,34.246 -141.343,26.9 -8.524,-1.307 -18.251,-4.074 -26.543,-6.43 -12.009,-4.421 -21.931,-8.162 -32.144,-15.996 5.62913,0.68614 102.04594,11.66116 154.767,-34.702 -18.267,-6.45 -36.809,-14.072 -55.156,-20.79 -3.756,12.055 -7.578,24.089 -11.465,36.102 -2.133,-0.77 -4.159,-1.732 -6.186,-2.742 -11.562,-5.76 -23.32,-11.116 -34.903,-16.831 9.78804,-28.10397 19.48429,-56.2876 29.282,-84.41 15.448,2.649 21.593,1.46 31.231,-11.235 5.712,1.939 11.543,3.678 17.3,5.633 -2.277,9.412 -12.031,34.318 -15.61,44.169 22.73252,8.18693 45.70247,15.74129 68.583,23.516 8.029,-17.474 11.636,-32.876 -0.028,-50.321 -18.432,-27.567 -55.848,-35.366 -86.485,-39.294 -9.48066,-1.00803 -16.63226,-1.6066 -27.988,-2.266 12.25468,-38.73387 24.64935,-76.98363 37.698,-115.021 z"
+       id="path4"
+       style="display:inline" />
+    <g
+       fill="#ffcc00"
+       transform="matrix(57.703947,0,0,57.703947,640,432.01024)"
+       id="g12"
+       style="fill:#fecd01;fill-opacity:1">
+      <g
+         id="use5"
+         transform="translate(0,-6)"
+         style="fill:#fecd01;fill-opacity:1">
+        <g
+           id="g16"
+           style="fill:#fecd01;fill-opacity:1">
+          <path
+             id="path15"
+             d="M 0,0 V 1 H 0.5 Z"
+             transform="rotate(18,3.1568758,-0.5)"
+             style="fill:#fecd01;fill-opacity:1" />
+          <path
+             id="use16"
+             d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+             style="fill:#fecd01;fill-opacity:1" />
+        </g>
+        <g
+           id="g18"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="use17"
+             transform="rotate(72)"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path57"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use58"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="use18"
+             transform="rotate(144)"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path58"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use59"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+        </g>
+        <g
+           id="use19"
+           transform="scale(-1,1)"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="use44"
+             transform="rotate(72)"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path71"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use72"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="use45"
+             transform="rotate(144)"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path72"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use73"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+        </g>
+      </g>
+      <g
+         id="use6"
+         transform="translate(0,6)"
+         style="fill:#fecd01;fill-opacity:1">
+        <g
+           id="g20"
+           style="fill:#fecd01;fill-opacity:1">
+          <path
+             id="path19"
+             d="M 0,0 V 1 H 0.5 Z"
+             transform="rotate(18,3.1568758,-0.5)"
+             style="fill:#fecd01;fill-opacity:1" />
+          <path
+             id="use20"
+             d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+             style="fill:#fecd01;fill-opacity:1" />
+        </g>
+        <g
+           id="g22"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="use21"
+             transform="rotate(72)"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path59"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use60"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="use22"
+             transform="rotate(144)"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path60"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use61"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+        </g>
+        <g
+           id="use23"
+           transform="scale(-1,1)"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="use46"
+             transform="rotate(72)"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path73"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use74"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="use47"
+             transform="rotate(144)"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path74"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use75"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+        </g>
+      </g>
+      <g
+         id="l"
+         style="display:inline;fill:#fecd01;fill-opacity:1">
+        <g
+           id="use7"
+           transform="translate(-6)"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="g24"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path23"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use24"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="g26"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use25"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path61"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use62"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use26"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path62"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use63"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+          <g
+             id="use27"
+             transform="scale(-1,1)"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use48"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path75"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use76"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use49"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path76"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use77"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+        </g>
+        <g
+           id="use8"
+           transform="rotate(-144,-2.3441661,-2.1106967)"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="g28"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path27"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use28"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="g30"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use29"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path63"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use64"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use30"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path64"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use65"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+          <g
+             id="use31"
+             transform="scale(-1,1)"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use50"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path77"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use78"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use51"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path78"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use79"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+        </g>
+        <g
+           id="use9"
+           transform="rotate(144,-2.1106967,-2.3441661)"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="g32"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path31"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use32"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="g34"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use33"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path65"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use66"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use34"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path66"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use67"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+          <g
+             id="use35"
+             transform="scale(-1,1)"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use52"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path79"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use80"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use53"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path80"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use81"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+        </g>
+        <g
+           id="use10"
+           transform="rotate(72,-4.6626491,-2.0759451)"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="g36"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path35"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use36"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="g38"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use37"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path67"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use68"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use38"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path68"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use69"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+          <g
+             id="use39"
+             transform="scale(-1,1)"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use54"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path81"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use82"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use55"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path82"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use83"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+        </g>
+        <g
+           id="use11"
+           transform="rotate(72,-5.0759451,0.53350333)"
+           style="fill:#fecd01;fill-opacity:1">
+          <g
+             id="g40"
+             style="fill:#fecd01;fill-opacity:1">
+            <path
+               id="path39"
+               d="M 0,0 V 1 H 0.5 Z"
+               transform="rotate(18,3.1568758,-0.5)"
+               style="fill:#fecd01;fill-opacity:1" />
+            <path
+               id="use40"
+               d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+               style="fill:#fecd01;fill-opacity:1" />
+          </g>
+          <g
+             id="g42"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use41"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path69"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use70"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use42"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path70"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use71"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+          <g
+             id="use43"
+             transform="scale(-1,1)"
+             style="fill:#fecd01;fill-opacity:1">
+            <g
+               id="use56"
+               transform="rotate(72)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path83"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use84"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+            <g
+               id="use57"
+               transform="rotate(144)"
+               style="fill:#fecd01;fill-opacity:1">
+              <path
+                 id="path84"
+                 d="M 0,0 V 1 H 0.5 Z"
+                 transform="rotate(18,3.1568758,-0.5)"
+                 style="fill:#fecd01;fill-opacity:1" />
+              <path
+                 id="use85"
+                 d="m 0,-1 0.30901699,0.95105652 -0.47552825,0.15450849 z"
+                 style="fill:#fecd01;fill-opacity:1" />
+            </g>
+          </g>
+        </g>
+      </g>
+      <use
+         xlink:href="#l"
+         transform="scale(-1,1)"
+         id="use12"
+         style="fill:#fecd01;fill-opacity:1" />
+    </g>
+  </g>
+</svg>

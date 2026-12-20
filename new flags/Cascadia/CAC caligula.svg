@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   version="1.0"
+   width="1000"
+   height="600"
+   viewBox="0 0 1000 600"
+   id="svg1"
+   sodipodi:docname="CAC_caligula.svg"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="0.45549462"
+     inkscape:cx="577.39431"
+     inkscape:cy="121.84557"
+     inkscape:window-width="1920"
+     inkscape:window-height="991"
+     inkscape:window-x="-9"
+     inkscape:window-y="-9"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg1" />
+  <rect
+     width="1000"
+     height="600"
+     fill="#d00"
+     id="rect1"
+     style="fill:#056794;fill-opacity:1" />
+  <circle
+     cx="450"
+     cy="300"
+     r="225"
+     fill="#fff"
+     id="circle1" />
+  <path
+     d="M 600,180 h -150 v 240 h -150 M 330,150 v 150 h 240 v 150"
+     transform="rotate(45 450,300)"
+     fill="none"
+     stroke="#000"
+     stroke-width="60"
+     id="path1"
+     style="stroke:#008100;stroke-opacity:1" />
+</svg>

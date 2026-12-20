@@ -6,3 +6,7 @@ data/debug_cities.js
 data/fix_cities_ru.js
 data/convert_cities.js
 tools/
+# Native Rust build artifacts
+native/target/
+sovereign-native*.sav
+sovereign-language.txt

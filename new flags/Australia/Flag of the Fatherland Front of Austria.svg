@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   version="1.0"
+   width="900"
+   height="600"
+   id="Flag of Austria"
+   sodipodi:version="0.32"
+   inkscape:version="1.3 (0e150ed6c4, 2023-07-21)"
+   sodipodi:docname="Flag_of_the_Fatherland_Front_of_Austria.svg"
+   inkscape:output_extension="org.inkscape.output.svg.inkscape"
+   sodipodi:modified="true"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <metadata
+     id="metadata13226">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <defs
+     id="defs13224" />
+  <sodipodi:namedview
+     inkscape:window-height="1007"
+     inkscape:window-width="1920"
+     inkscape:pageshadow="2"
+     inkscape:pageopacity="0.0"
+     guidetolerance="10.0"
+     gridtolerance="10.0"
+     objecttolerance="10.0"
+     borderopacity="1.0"
+     bordercolor="#666666"
+     pagecolor="#ffffff"
+     id="base"
+     inkscape:zoom="1.1055556"
+     inkscape:cx="449.99998"
+     inkscape:cy="299.84923"
+     inkscape:window-x="-9"
+     inkscape:window-y="-9"
+     inkscape:current-layer="Flag of Austria"
+     inkscape:showpageshadow="2"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:window-maximized="1" />
+  <rect
+     width="900"
+     height="600"
+     id="rect13219"
+     x="0"
+     y="0"
+     style="fill:#c8102e;fill-opacity:1" />
+  <rect
+     width="900"
+     height="200"
+     y="200"
+     id="rect13221"
+     x="0"
+     style="fill:#ffffff" />
+  <circle
+     cx="270"
+     cy="180"
+     r="135"
+     id="circle16670"
+     sodipodi:cx="270"
+     sodipodi:cy="180"
+     sodipodi:rx="135"
+     sodipodi:ry="135"
+     transform="matrix(1.4366074,0,0,1.4366074,62.116002,41.410668)"
+     style="fill:#ffffff;fill-opacity:1" />
+  <path
+     style="fill:#00a000;fill-opacity:1;fill-rule:evenodd;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+     d="M 0,118.06985 L 0,201.00821 L 98.991791,300 L 0,398.9918 L 0,481.93015 L 181.93015,300 L 0,118.06985 z "
+     id="path17986" />
+  <path
+     style="fill:#c8102e;fill-opacity:1;fill-rule:evenodd;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+     d="M 360.25,150 L 360.25,210 L 420.25,210 L 420.25,270 L 360.25,270 L 360.25,210 L 300,210 L 300,390 L 360,390 L 360,330 L 420,330 L 420,390 L 360,390 L 360,450 L 540,450 L 540,390 L 480,390 L 480,330 L 540,330 L 540,390 L 600,390 L 600,209.96875 L 540.25,209.96875 L 540.25,269.96875 L 480.25,269.96875 L 480.25,209.96875 L 540.25,209.96875 L 540.25,150 L 360.25,150 z "
+     id="rect4120" />
+  <path
+     style="fill:#ffffff;fill-opacity:1;fill-rule:evenodd;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+     d="M 387.54688,170.70313 L 387.54688,187.85938 L 441.23438,187.85938 L 441.23438,291.42188 L 337.82813,291.42188 L 337.82813,239.42188 L 320.67188,239.42188 L 320.67188,364.42188 L 337.82813,364.42188 L 337.82813,308.57813 L 441.23438,308.57813 L 441.23438,412.14063 L 387.54688,412.14063 L 387.54688,429.29688 L 512.54688,429.29688 L 512.54688,412.14063 L 458.35938,412.14063 L 458.35938,308.57813 L 562.20313,308.57813 L 562.20313,364.42188 L 579.32813,364.42188 L 579.32813,239.42188 L 562.20313,239.42188 L 562.20313,291.42188 L 458.35938,291.42188 L 458.35938,187.85938 L 512.54688,187.85938 L 512.54688,170.70313 L 387.54688,170.70313 z "
+     id="rect4122" />
+</svg>

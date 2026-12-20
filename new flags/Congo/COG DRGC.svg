@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   version="1.0"
+   width="720"
+   height="480"
+   viewBox="0 0 72 48"
+   id="svg3"
+   sodipodi:docname="COG_DRGC.svg"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs3" />
+  <sodipodi:namedview
+     id="namedview3"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="0.840625"
+     inkscape:cx="3.5687732"
+     inkscape:cy="383.64312"
+     inkscape:window-width="1920"
+     inkscape:window-height="1009"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg3" />
+  <rect
+     width="72"
+     height="48"
+     fill="#008000"
+     id="rect1"
+     style="fill:#007fff;fill-opacity:1" />
+  <rect
+     y="14"
+     width="72"
+     height="20"
+     fill="#ffcc00"
+     id="rect2"
+     style="fill:#fffe04;fill-opacity:1" />
+  <rect
+     y="17"
+     width="72"
+     height="14"
+     fill="#000"
+     id="rect3"
+     style="fill:#ce1021;fill-opacity:1" />
+</svg>

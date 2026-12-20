@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   version="1.1"
+   width="1000"
+   height="600"
+   viewBox="0 0 150 90"
+   id="svg8"
+   sodipodi:docname="NAV north.svg"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <defs
+     id="defs8" />
+  <sodipodi:namedview
+     id="namedview8"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="0.6725"
+     inkscape:cx="572.49071"
+     inkscape:cy="540.52045"
+     inkscape:window-width="1920"
+     inkscape:window-height="1009"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg8" />
+  <title
+     id="title1">Reichskriegsflagge der Weimarer Republik</title>
+  <desc
+     id="desc1">die Reichskriegsflagge der Weimarer Republik ab 1921</desc>
+  <rect
+     fill="#D00"
+     width="150"
+     height="90"
+     id="rect1" />
+  <rect
+     fill="white"
+     width="150"
+     height="60"
+     id="rect2" />
+  <rect
+     width="150"
+     height="30"
+     id="rect3" />
+  <svg
+     id="Kreuz"
+     x="50"
+     y="20"
+     width="50"
+     height="50"
+     viewBox="0 0 1000 1000"
+     version="1.1">
+    <path
+       d="M 248,0 C 326,115 377,249 394,394 249,377 115,326 0,248 V 752 C 115,674 249,623 394,606 377,751 326,885 248,1000 H 752 C 674,885 623,751 606,606 751,623 885,674 1000,752 V 248 C 885,326 751,377 606,394 623,249 674,115 752,0 z"
+       id="path7" />
+    <path
+       fill="none"
+       stroke="white"
+       stroke-width="33"
+       d="M 295,25 C 365,142 410,277 422,422 277,410 142,365 25,295 V 705 C 142,635 277,590 422,578 410,723 365,858 295,975 H 705 C 635,858 590,723 578,578 723,590 858,635 975,705 V 295 C 858,365 723,410 578,422 590,277 635,142 705,25 z"
+       id="path8" />
+  </svg>
+  <metadata
+     id="metadata8">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:title>Reichskriegsflagge der Weimarer Republik</dc:title>
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+</svg>

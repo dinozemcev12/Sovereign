@@ -526,6 +526,7 @@ const i18n = {
       title: 'Sovereign',
       start: 'Начать игру',
       load: 'Загрузить игру',
+      'export-save': 'Экспортировать в JSON',
       'save-game': 'Сохранить',
       'map-mode-political': 'Полит.',
       'map-mode-physical': 'Физ.',
@@ -588,6 +589,7 @@ const i18n = {
       title: 'Sovereign',
       start: 'Start Game',
       load: 'Load Game',
+      'export-save': 'Export as JSON',
       'save-game': 'Save',
       'map-mode-political': 'Political',
       'map-mode-physical': 'Physical',
@@ -2056,6 +2058,44 @@ document.getElementById('menu-load').addEventListener('click', () => {
   } else {
     alert('Сохранений не найдено.');
   }
+});
+
+document.getElementById('menu-export-save').addEventListener('click', () => {
+  let saved;
+  try {
+    saved = localStorage.getItem('sovereign_save');
+  } catch (error) {
+    alert(i18n.lang === 'en' ? 'Could not read the saved game.' : 'Не удалось прочитать сохранение.');
+    return;
+  }
+  if (!saved) {
+    alert(i18n.lang === 'en' ? 'No saved game found.' : 'Сохранение не найдено.');
+    return;
+  }
+
+  let save;
+  try {
+    save = JSON.parse(saved);
+  } catch (error) {
+    alert(i18n.lang === 'en' ? 'The saved game is invalid.' : 'Сохранение повреждено.');
+    return;
+  }
+
+  const country = /^[A-Z]{3}$/.test(save?.playerCountryIso3) ? save.playerCountryIso3 : 'game';
+  const date = Number.isFinite(Date.parse(save?.date))
+    ? new Date(save.date).toISOString().slice(0, 10)
+    : 'unknown-date';
+  const blob = new Blob([saved], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `sovereign-save-${country}-${date}.json`;
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showNotification(i18n.lang === 'en' ? 'Save exported as JSON.' : 'Сохранение экспортировано в JSON.');
 });
 
 document.getElementById('menu-language').addEventListener('click', () => {
